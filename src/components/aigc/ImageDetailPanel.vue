@@ -2,13 +2,14 @@
 import { ref, watch, onUnmounted, computed } from 'vue'
 import { useRouter } from 'vue-router'
 import {
-  Heart, Trash2, Tag, Maximize2, Edit, FileSearch, EyeOff,
+  Heart, Trash2, Tag, Maximize2, Edit, FileSearch, EyeOff, Eraser,
 } from 'lucide-vue-next'
 import { useAigcStore } from '@/stores/aigcStore'
 import { useToast } from '@/composables/useToast'
 import { useI18n } from '@/composables/useI18n'
-import { useMetadataEditor } from '@/composables/useMetadataEditor'
+import { editableContainer, useMetadataEditor } from '@/composables/useMetadataEditor'
 import { useMetadataInspector } from '@/composables/useMetadataInspector'
+import { useMetadataScrubber } from '@/composables/useMetadataScrubber'
 import { usePrivacyMode } from '@/composables/usePrivacyMode'
 import { parseBlobMetadata } from '@/lib/parser'
 import { Button } from '@/components/ui/button'
@@ -45,6 +46,7 @@ const toast = useToast()
 const { t } = useI18n()
 const { setEditingImage } = useMetadataEditor()
 const { inspect } = useMetadataInspector()
+const { loadLibraryImages } = useMetadataScrubber()
 const imageUrl = ref('')
 const newTag = ref('')
 const lightboxOpen = ref(false)
@@ -177,6 +179,11 @@ async function handleEditMetadata() {
       toast.error(t('metadata.editor.unsupported'))
       return
     }
+    // 容器也要能写回:SD 写在 UserComment 里的 webp / jpeg 读得出、写不回
+    if (!editableContainer(parsed)) {
+      toast.error(t('metadata.editor.unsupportedContainer'))
+      return
+    }
 
     setEditingImage({
       id: String(props.image.id),
@@ -209,6 +216,18 @@ async function handleViewRawMetadata() {
     router.push('/toolbox?tool=metadata-inspector')
   } catch {
     toast.error(t('inspector.parseFailed'))
+  } finally {
+    busy.value = false
+  }
+}
+
+/** 清除对所有来源开放(全部清除不挑来源);只下载,不改这张图 */
+async function handleScrubMetadata() {
+  if (!props.image?.imageData || busy.value) return
+  busy.value = true
+  try {
+    await loadLibraryImages([props.image])
+    router.push('/toolbox?tool=metadata-scrubber')
   } finally {
     busy.value = false
   }
@@ -355,6 +374,16 @@ async function handleViewRawMetadata() {
         >
           <Edit class="h-4 w-4" />
           {{ t('detail.editMetadata') }}
+        </Button>
+        <Button
+          variant="outline"
+          size="sm"
+          class="w-full gap-2"
+          :disabled="busy"
+          @click="handleScrubMetadata"
+        >
+          <Eraser class="h-4 w-4" />
+          {{ t('detail.scrubMetadata') }}
         </Button>
         <Button
           variant="destructive"

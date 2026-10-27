@@ -358,8 +358,8 @@ export const useAigcStore = defineStore('aigc', () => {
    *  - 参数只填当前为空的键(派生字段例外,它们由解析器独占,刷新总是安全的)
    *  - rawMetadata / stealth / v4Data 修正到当前解析器的读数
    *  - `source` 只从 unknown 升级到已识别格式,已识别的之间绝不互改
-   *  - prompt / negativePrompt 只在整行"从未被成功解析过"时补(source 为 unknown
-   *    且 prompt 与 parameters 皆空 —— 此时不可能存在用户编辑过的内容)
+   *  - prompt / negativePrompt 只在整行"从未被成功解析过"时补(source 为 unknown、
+   *    parameters 为空,且 prompt 为空或逐字等于 rawMetadata —— 此时不可能存在用户编辑过的内容)
    *  - tags / isFavorite / folderId / createdAt 一律不动
    *
    * 无脑重解析会清掉用户手动加的 tag 和改过的 prompt,那是不可逆的。
@@ -398,10 +398,17 @@ export const useAigcStore = defineStore('aigc', () => {
         if (parsed.v4Data && !img.v4Data) patch.v4Data = parsed.v4Data
         if (img.source === 'unknown' && parsed.source !== 'unknown') patch.source = parsed.source
 
-        const neverParsed =
-          img.source === 'unknown' && !img.prompt && Object.keys(img.parameters ?? {}).length === 0
+        /*
+         * 「从未解析成功」有两种形状:prompt 为空;或 prompt 恰好等于 rawMetadata —— 后者是
+         * EXIF 未识别分支把整段原文兜底塞进了 prompt(NAI gallery webp 的 JSON 外壳就这样进的库)。
+         * 逐字相等说明用户没改过,覆盖是安全的;哪怕新解析出的 prompt 为空也该换掉那坨原文。
+         */
+        const promptIsRawFallback = Boolean(img.prompt) && img.prompt === img.rawMetadata
+        const neverParsed = img.source === 'unknown'
+          && (!img.prompt || promptIsRawFallback)
+          && Object.keys(img.parameters ?? {}).length === 0
         if (neverParsed) {
-          if (parsed.prompt) patch.prompt = parsed.prompt
+          if ((parsed.prompt || promptIsRawFallback) && parsed.prompt !== img.prompt) patch.prompt = parsed.prompt
           if (parsed.negativePrompt) patch.negativePrompt = parsed.negativePrompt
         }
 

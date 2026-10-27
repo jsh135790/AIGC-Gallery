@@ -113,8 +113,12 @@ export function parseSDWebUI(text: string): ParsedMetadata {
   const promptSection = paramIndex === -1 ? text : text.slice(0, paramIndex)
   const paramsSection = paramIndex === -1 ? '' : text.slice(paramIndex)
 
-  // Extract negative prompt
-  const negativeSplit = promptSection.split(/\nNegative prompt:\s*/)
+  /*
+   * 正向提示词为空时 A1111 strip 后整段以 `Negative prompt:` 打头,没有前导换行。
+   * 只认 `\nNegative prompt:` 会把负面提示词整段读成正向 —— 编辑器清空正向后导出、
+   * 清除工具只删正向时都会走到这个形状。
+   */
+  const negativeSplit = promptSection.split(/(?:^|\n)Negative prompt:\s*/)
   const prompt = negativeSplit[0]?.trim() || ''
   const negativePrompt = negativeSplit[1]?.trim() || ''
 

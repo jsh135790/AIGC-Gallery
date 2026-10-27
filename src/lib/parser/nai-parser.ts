@@ -1,4 +1,3 @@
-import pako from 'pako'
 import type { ParsedMetadata, ImageParameters, PngTextChunk, NAIv4Data, NAICharacterPrompt, NAICharacterCenter, ParseReport } from '@/types'
 import { TRACE_KEYWORD } from './trace'
 
@@ -180,9 +179,12 @@ function normalizeChunkKeyword(keyword: string): string {
 }
 
 /**
- * Parse NovelAI Stealth PNG metadata from JSON object.
+ * 解析 NAI 的「JSON 外壳」:`{Title?, Description, Software, Source, Generation time, Comment}`。
+ *
+ * 两处来源长得一模一样 —— alpha 隐写解出来的对象,以及 NAI 官方 gallery 下载的 webp 里
+ * EXIF UserComment 存的那份。按 PNG 文本块的形状摊平后走同一个 parseNovelAI。
  */
-export function parseNovelAIStealth(json: Record<string, string>, report?: ParseReport): ParsedMetadata {
+export function parseNovelAIStealth(json: Record<string, unknown>, report?: ParseReport): ParsedMetadata {
   const chunks: PngTextChunk[] = Object.entries(json).map(([keyword, text]) => ({
     keyword,
     text: typeof text === 'string' ? text : JSON.stringify(text),
@@ -190,107 +192,18 @@ export function parseNovelAIStealth(json: Record<string, string>, report?: Parse
   return parseNovelAI(chunks, report)
 }
 
-// ===== Stealth PNG Decoder =====
-
-class DataReader {
-  private data: number[]
-  private index: number
-
-  constructor(data: number[]) {
-    this.data = data
-    this.index = 0
-  }
-
-  readBit(): number {
-    return this.data[this.index++]
-  }
-
-  readByte(): number {
-    let byte = 0
-    for (let i = 0; i < 8; i++) {
-      byte |= this.readBit() << (7 - i)
-    }
-    return byte
-  }
-
-  readNBytes(n: number): number[] {
-    const bytes: number[] = []
-    for (let i = 0; i < n; i++) {
-      bytes.push(this.readByte())
-    }
-    return bytes
-  }
-
-  readInt32(): number {
-    const bytes = this.readNBytes(4)
-    return new DataView(new Uint8Array(bytes).buffer).getInt32(0, false)
-  }
-}
-
 /**
- * Extract Stealth PNG metadata hidden in the alpha channel.
- * NovelAI hides metadata using LSB steganography in the alpha channel.
- *
- * 解码失败会经 `report` 如实报出来 —— 返回 null 同时意味着"没有隐写数据",
- * 两者混在一起时用户看到的是「这张图没有元数据」,而真相是「有,但读坏了」。
+ * NAI 外壳:JSON 对象,且带字符串型的 Description 或 Comment —— 与 PNG 路径的判定同口径。
+ * 读侧(EXIF UserComment)与 webp 写侧共用,两边认外壳的口径不能分叉。
  */
-export async function extractStealthPng(
-  imageSrc: string,
-  report?: ParseReport
-): Promise<Record<string, string> | null> {
-  const canvas = document.createElement('canvas')
-  const ctx = canvas.getContext('2d', { willReadFrequently: true, alpha: true })!
-  const img = new Image()
-  img.src = imageSrc
-
+export function parseNaiEnvelope(text: string): Record<string, unknown> | null {
+  if (!text.trimStart().startsWith('{')) return null
   try {
-    await img.decode()
+    const parsed: unknown = JSON.parse(text)
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return null
+    const record = parsed as Record<string, unknown>
+    return typeof record.Description === 'string' || typeof record.Comment === 'string' ? record : null
   } catch {
-    return null
-  }
-
-  canvas.width = img.width
-  canvas.height = img.height
-  ctx.drawImage(img, 0, 0)
-
-  const imageData = ctx.getImageData(0, 0, img.width, img.height)
-  const lowestData: number[] = []
-
-  for (let x = 0; x < img.width; x++) {
-    for (let y = 0; y < img.height; y++) {
-      const index = (y * img.width + x) * 4
-      const a = imageData.data[index + 3]
-      lowestData.push(a & 1)
-    }
-  }
-
-  const magic = 'stealth_pngcomp'
-  const reader = new DataReader(lowestData)
-  const readMagic = reader.readNBytes(magic.length)
-  const magicString = String.fromCharCode(...readMagic)
-
-  if (magic !== magicString) {
-    return null
-  }
-
-  try {
-    const dataLength = reader.readInt32()
-    /*
-     * 位长按规范是 8 的倍数,现实里见过不对齐的。旧代码 `readNBytes(dataLength / 8)`
-     * 会要求读小数个字节:循环里那次越界的 readBit 返回 undefined,`undefined << 7`
-     * 静默贡献 0,末字节被写坏 → pako.ungzip 抛错 → catch 返回 null,对外表现成
-     * 「这张图没有元数据」。向上取整,并把不对齐如实报出来。
-     */
-    if (dataLength % 8 !== 0) {
-      report?.unconsumedKeys.push(`stealth:bit-length-unaligned:${dataLength}`)
-    }
-    const gzipData = reader.readNBytes(Math.ceil(dataLength / 8))
-    const data = pako.ungzip(new Uint8Array(gzipData))
-    const jsonString = new TextDecoder().decode(new Uint8Array(data))
-    return JSON.parse(jsonString)
-  } catch {
-    // 魔数已经对上了,所以这里是"有隐写数据但解不开",不是"没有"
-    report?.unconsumedKeys.push('stealth:decode-failed')
     return null
   }
 }

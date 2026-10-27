@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { ref, computed, onMounted } from 'vue'
-import { ScanSearch, Wrench, Loader2, CheckCircle2 } from 'lucide-vue-next'
+import { ref, computed, onMounted, onUnmounted, watch } from 'vue'
+import { ScanSearch, Wrench, Loader2, CheckCircle2, ChevronRight, Eye } from 'lucide-vue-next'
 import {
   useAigcStore,
   type MetadataIssueKind,
@@ -8,6 +8,7 @@ import {
 } from '@/stores/aigcStore'
 import { useI18n } from '@/composables/useI18n'
 import { useToast } from '@/composables/useToast'
+import { usePrivacyMode } from '@/composables/usePrivacyMode'
 import { Button } from '@/components/ui/button'
 import SectionLabel from '@/components/common/SectionLabel.vue'
 
@@ -25,27 +26,86 @@ const emit = defineEmits<{
 const store = useAigcStore()
 const { t } = useI18n()
 const toast = useToast()
+const privacy = usePrivacyMode()
 
 const scanning = ref(false)
 const backfilling = ref(false)
 const progress = ref({ done: 0, total: 0 })
 const result = ref<MetadataScanResult | null>(null)
+/** 按问题类型筛选。单选,再点一次取消 */
+const filter = ref<MetadataIssueKind | null>(null)
 
-const ISSUE_LABELS: Record<MetadataIssueKind, { label: string; tone: string }> = {
-  'decode-failed': { label: 'inspector.issue.decodeFailed', tone: 'text-destructive' },
-  'encoding-fallback': { label: 'inspector.issue.encodingFallback', tone: 'text-warning' },
-  'raw-mismatch': { label: 'inspector.issue.rawMismatch', tone: 'text-warning' },
-  'missing-params': { label: 'inspector.issue.missingParams', tone: 'text-primary' },
-  'stealth-unflagged': { label: 'inspector.issue.stealthUnflagged', tone: 'text-primary' },
-  'source-mismatch': { label: 'inspector.issue.sourceMismatch', tone: 'text-primary' },
-  'missing-v4': { label: 'inspector.issue.missingV4', tone: 'text-primary' },
+/*
+ * 色点与标签同色:红 = 正文取不到,橙 = 读出来了但和库不一致,琥珀 = 能补上。
+ * 顺序就是计数 chip 的排列顺序,严重的在前。
+ */
+const ISSUE_META: Record<MetadataIssueKind, { label: string; text: string; dot: string }> = {
+  'decode-failed': { label: 'inspector.issue.decodeFailed', text: 'text-destructive', dot: 'bg-destructive' },
+  'encoding-fallback': { label: 'inspector.issue.encodingFallback', text: 'text-warning', dot: 'bg-warning' },
+  'raw-mismatch': { label: 'inspector.issue.rawMismatch', text: 'text-warning', dot: 'bg-warning' },
+  'missing-params': { label: 'inspector.issue.missingParams', text: 'text-primary', dot: 'bg-primary' },
+  'stealth-unflagged': { label: 'inspector.issue.stealthUnflagged', text: 'text-primary', dot: 'bg-primary' },
+  'source-mismatch': { label: 'inspector.issue.sourceMismatch', text: 'text-primary', dot: 'bg-primary' },
+  'missing-v4': { label: 'inspector.issue.missingV4', text: 'text-primary', dot: 'bg-primary' },
 }
+const ISSUE_ORDER = Object.keys(ISSUE_META) as MetadataIssueKind[]
 
 const percent = computed(() =>
   progress.value.total ? Math.round((progress.value.done / progress.value.total) * 100) : 0
 )
 
 const busy = computed(() => scanning.value || backfilling.value)
+
+const issueCounts = computed(() => {
+  const counts = new Map<MetadataIssueKind, number>()
+  for (const finding of result.value?.findings ?? []) {
+    for (const issue of finding.issues) counts.set(issue, (counts.get(issue) ?? 0) + 1)
+  }
+  return ISSUE_ORDER.filter(kind => counts.has(kind)).map(kind => ({ kind, count: counts.get(kind)! }))
+})
+
+const visibleFindings = computed(() => {
+  const findings = result.value?.findings ?? []
+  const kind = filter.value
+  return kind ? findings.filter(finding => finding.issues.includes(kind)) : findings
+})
+
+function toggleFilter(kind: MetadataIssueKind) {
+  filter.value = filter.value === kind ? null : kind
+}
+
+/*
+ * 结果行的缩略图。按 imageId 管 blob URL:结果变了就建新撤旧,卸载时全撤
+ * (blob URL 生命周期是这个仓库的老坑)。用库里存的缩略图,不碰原图 blob。
+ */
+const thumbUrls = ref(new Map<number, string>())
+watch(result, next => {
+  const ids = new Set((next?.findings ?? []).map(finding => finding.imageId))
+  const urls = new Map<number, string>()
+  for (const id of ids) {
+    const existing = thumbUrls.value.get(id)
+    if (existing) {
+      urls.set(id, existing)
+      continue
+    }
+    const thumbnail = store.images.find(image => image.id === id)?.thumbnail
+    if (thumbnail) urls.set(id, URL.createObjectURL(thumbnail))
+  }
+  for (const [id, url] of thumbUrls.value) {
+    if (!ids.has(id)) URL.revokeObjectURL(url)
+  }
+  thumbUrls.value = urls
+})
+
+onUnmounted(() => {
+  for (const url of thumbUrls.value.values()) URL.revokeObjectURL(url)
+})
+
+/* 只遮缩略图,文字不遮。reveal key 与图库卡片 / 详情面板共用 aigc:<id> */
+function isMasked(imageId: number): boolean {
+  const nsfw = store.images.find(image => image.id === imageId)?.nsfw
+  return privacy.isMasked(`aigc:${imageId}`, nsfw)
+}
 
 /*
  * 只有 /aigc 与 /gallery 会 loadAll。直接落在这个 tab 上(或刷新)时 images 是空的,
@@ -59,6 +119,7 @@ onMounted(() => {
 async function runScan() {
   scanning.value = true
   result.value = null
+  filter.value = null
   progress.value = { done: 0, total: store.images.length }
   try {
     result.value = await store.scanMetadataIntegrity((done, total) => {
@@ -102,13 +163,15 @@ async function runBackfill() {
 
 <template>
   <div class="flex flex-col gap-4">
-    <!-- 操作条 -->
-    <section class="panel rounded-lg p-4">
-      <SectionLabel>{{ t('inspector.scanTitle') }}</SectionLabel>
-      <p class="mt-2 text-xs leading-relaxed text-muted-foreground">{{ t('inspector.scanHint') }}</p>
+    <!-- 操作区:一行按钮 + 进度,说明一行 -->
+    <section class="panel flex flex-col gap-3 rounded-lg p-4">
+      <div class="flex flex-col gap-1">
+        <SectionLabel>{{ t('inspector.scanTitle') }}</SectionLabel>
+        <p class="text-xs leading-relaxed text-muted-foreground">{{ t('inspector.scanHint') }}</p>
+      </div>
 
-      <div class="mt-3 flex flex-wrap items-center gap-2">
-        <Button size="sm" class="gap-2" :disabled="busy || !store.images.length" @click="runScan">
+      <div class="flex flex-wrap items-center gap-x-3 gap-y-2">
+        <Button size="sm" class="h-8 gap-2 text-xs" :disabled="busy || !store.images.length" @click="runScan">
           <Loader2 v-if="scanning" class="h-3.5 w-3.5 animate-spin" />
           <ScanSearch v-else class="h-3.5 w-3.5" />
           {{ t('inspector.runScan') }}
@@ -118,7 +181,7 @@ async function runBackfill() {
           v-if="result?.findings.length"
           size="sm"
           variant="outline"
-          class="gap-2"
+          class="h-8 gap-2 text-xs"
           :disabled="busy"
           @click="runBackfill"
         >
@@ -127,62 +190,118 @@ async function runBackfill() {
           {{ t('inspector.runBackfill') }} · {{ result.findings.length }}
         </Button>
 
-        <span v-if="busy" class="readout text-2xs text-dim">
-          {{ progress.done }} / {{ progress.total }} · {{ percent }}%
-        </span>
-        <span v-else-if="store.isLoading" class="micro">{{ t('inspector.libraryLoading') }}</span>
-        <span v-else-if="!store.images.length" class="micro">{{ t('inspector.libraryEmpty') }}</span>
+        <!-- 进度条推到行尾,窄屏换行后占满一行 -->
+        <div v-if="busy" class="flex min-w-[12rem] flex-1 items-center gap-2.5 sm:ml-auto sm:max-w-xs">
+          <div class="h-1 flex-1 overflow-hidden rounded-full bg-muted">
+            <div class="h-full rounded-full bg-primary transition-[width] duration-200" :style="{ width: `${percent}%` }" />
+          </div>
+          <span class="readout shrink-0 text-2xs text-dim">{{ progress.done }} / {{ progress.total }}</span>
+        </div>
+        <span v-else-if="store.isLoading" class="text-xs text-dim">{{ t('inspector.libraryLoading') }}</span>
+        <span v-else-if="!store.images.length" class="text-xs text-dim">{{ t('inspector.libraryEmpty') }}</span>
       </div>
 
-      <p v-if="result?.findings.length" class="micro mt-2.5 text-warning">
+      <!-- 长句不用 .micro:英文下它会整句大写 -->
+      <p v-if="result?.findings.length" class="text-2xs leading-relaxed text-warning">
         {{ t('inspector.backfillSafety') }}
       </p>
     </section>
 
     <!-- 结果 -->
-    <section v-if="result" class="flex flex-col">
+    <section v-if="result" class="flex flex-col gap-2.5">
       <SectionLabel>
         {{ t('inspector.scanned') }} {{ result.scanned }} · {{ t('inspector.affected') }} {{ result.findings.length }}
       </SectionLabel>
 
-      <div v-if="!result.findings.length" class="mt-3 flex items-center gap-2 text-xs text-muted-foreground">
+      <div v-if="!result.findings.length" class="flex items-center gap-2 text-xs text-muted-foreground">
         <CheckCircle2 class="h-4 w-4 text-primary" />
         {{ t('inspector.allClean') }}
       </div>
 
-      <div v-else class="mt-1.5 flex flex-col">
-        <button
-          v-for="finding in result.findings"
-          :key="finding.imageId"
-          type="button"
-          class="flex flex-col gap-1 border-b py-2 text-left transition-colors hover:bg-accent/60"
-          @click="emit('inspect', finding.imageId)"
-        >
-          <div class="flex items-baseline gap-2">
-            <span class="min-w-0 flex-1 truncate font-mono text-xs" :title="finding.filename">
-              {{ finding.filename }}
-            </span>
-            <span v-if="finding.storedSource !== finding.parsedSource" class="micro text-primary">
-              {{ finding.storedSource }} → {{ finding.parsedSource }}
-            </span>
-            <span v-else class="micro">{{ finding.storedSource }}</span>
-          </div>
+      <template v-else>
+        <!-- 问题类型计数,兼作筛选 -->
+        <div class="flex flex-wrap gap-1.5" role="group" :aria-label="t('inspector.filterLabel')">
+          <button
+            v-for="{ kind, count } in issueCounts"
+            :key="kind"
+            type="button"
+            class="hair flex h-7 items-center gap-1.5 rounded-md px-2.5 text-xs transition-colors"
+            :class="filter === kind ? 'bg-accent text-foreground' : 'text-muted-foreground hover:bg-accent hover:text-foreground'"
+            :aria-pressed="filter === kind"
+            @click="toggleFilter(kind)"
+          >
+            <span class="h-1.5 w-1.5 shrink-0 rounded-full" :class="ISSUE_META[kind].dot" />
+            {{ t(ISSUE_META[kind].label) }}
+            <span class="readout text-dim">{{ count }}</span>
+          </button>
+        </div>
 
-          <div class="flex flex-wrap items-center gap-x-3 gap-y-0.5">
-            <span
-              v-for="issue in finding.issues"
-              :key="issue"
-              class="micro"
-              :class="ISSUE_LABELS[issue].tone"
-            >{{ t(ISSUE_LABELS[issue].label) }}</span>
-          </div>
+        <ul class="panel flex flex-col overflow-hidden rounded-lg">
+          <li
+            v-for="finding in visibleFindings"
+            :key="finding.imageId"
+            class="flex items-center gap-3 border-b px-3 py-2 transition-colors last:border-b-0 hover:bg-accent"
+          >
+            <div class="hair relative h-10 w-10 shrink-0 overflow-hidden rounded-md bg-muted">
+              <img
+                v-if="thumbUrls.get(finding.imageId)"
+                :src="thumbUrls.get(finding.imageId)"
+                :alt="finding.filename"
+                class="h-full w-full object-cover [--privacy-blur:8px]"
+                :class="isMasked(finding.imageId) && 'privacy-mask'"
+              />
+              <button
+                v-if="isMasked(finding.imageId)"
+                type="button"
+                class="absolute inset-0 flex items-center justify-center text-white/80 transition-colors hover:text-white"
+                :aria-label="t('privacy.reveal')"
+                :title="t('privacy.reveal')"
+                @click.stop="privacy.reveal(`aigc:${finding.imageId}`)"
+              >
+                <Eye class="h-3.5 w-3.5" />
+              </button>
+            </div>
 
-          <p v-if="finding.missingKeys.length" class="text-2xs break-all text-dim">
-            {{ finding.missingKeys.join(', ') }}
-          </p>
-        </button>
-      </div>
+            <div class="flex min-w-0 flex-1 flex-col gap-1">
+              <div class="flex items-baseline gap-2">
+                <span class="min-w-0 flex-1 truncate font-mono text-xs" :title="finding.filename">
+                  {{ finding.filename }}
+                </span>
+                <span v-if="finding.storedSource !== finding.parsedSource" class="readout shrink-0 text-2xs text-primary">
+                  {{ finding.storedSource }} → {{ finding.parsedSource }}
+                </span>
+                <span v-else class="readout shrink-0 text-2xs text-dim">{{ finding.storedSource }}</span>
+              </div>
+
+              <div class="flex flex-wrap items-center gap-x-3 gap-y-0.5">
+                <span
+                  v-for="issue in finding.issues"
+                  :key="issue"
+                  class="flex items-center gap-1.5 text-2xs"
+                  :class="ISSUE_META[issue].text"
+                >
+                  <span class="h-1 w-1 shrink-0 rounded-full" :class="ISSUE_META[issue].dot" />
+                  {{ t(ISSUE_META[issue].label) }}
+                </span>
+              </div>
+
+              <p v-if="finding.missingKeys.length" class="truncate font-mono text-2xs text-dim" :title="finding.missingKeys.join(', ')">
+                {{ finding.missingKeys.join(', ') }}
+              </p>
+            </div>
+
+            <Button
+              variant="ghost"
+              size="sm"
+              class="h-7 shrink-0 gap-1 px-2 text-xs"
+              @click="emit('inspect', finding.imageId)"
+            >
+              {{ t('inspector.inspectOne') }}
+              <ChevronRight class="h-3.5 w-3.5" />
+            </Button>
+          </li>
+        </ul>
+      </template>
     </section>
   </div>
 </template>
-

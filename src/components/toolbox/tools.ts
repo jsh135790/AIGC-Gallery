@@ -1,7 +1,8 @@
 import type { Component } from 'vue'
-import { FileEdit, FileSearch } from 'lucide-vue-next'
+import { Eraser, FileEdit, FileSearch } from 'lucide-vue-next'
 import MetadataEditor from './MetadataEditor.vue'
 import MetadataInspector from './MetadataInspector.vue'
+import MetadataScrubber from './MetadataScrubber.vue'
 
 /*
  * 工具清单的单一来源。侧栏条目、Toolbox 页的标题、`?tool=` 的白名单、要渲染的组件全从
@@ -38,6 +39,13 @@ export const TOOLS = [
     label: 'toolbox.metadataInspector',
     desc: 'toolbox.metadataInspectorDesc',
     component: MetadataInspector,
+  },
+  {
+    id: 'metadata-scrubber',
+    icon: Eraser,
+    label: 'toolbox.metadataScrubber',
+    desc: 'toolbox.metadataScrubberDesc',
+    component: MetadataScrubber,
   },
 ] as const satisfies readonly ToolDefinition[]
 

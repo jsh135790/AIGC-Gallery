@@ -5,6 +5,10 @@ import { splitSDParams, sdFieldForKey, SD_FIELD_TO_KEY, findSDParamLineIndex } f
 import { DERIVED_FIELDS } from './fields'
 import type { PngChunkLike } from './png-parser'
 import { TRACE_KEYWORD } from './trace'
+import { createTextChunk, extractKeyword, isTextLikeChunk } from './png-chunks'
+import { decodeRgba8, encodeRgba8 } from './png-pixels'
+import { decodeStealthPayload, detectStealth, encodeStealthPayload, wipeStealth, writeStealth } from './stealth'
+import type { StealthContent } from './stealth'
 
 /*
  * 写回的原则是**外科手术式替换**,不是"按已知字段重新拼一份"。
@@ -24,7 +28,11 @@ const NAI_CHUNK_FIELDS = new Set(['source', 'generation_time', 'title', 'softwar
 /** Comment JSON 里有专门处理逻辑的字段,不走"其余字段"那条通道 */
 const NAI_CORE_FIELDS = new Set(['steps', 'sampler', 'cfgScale', 'seed', 'size', 'model'])
 
-export type MetadataWriteErrorCode = 'unsupported-source' | 'nothing-to-write'
+export type MetadataWriteErrorCode =
+  | 'unsupported-source'
+  | 'nothing-to-write'
+  /** 容器或 EXIF 结构改写不了(webp 的 TIFF 里有挪了偏移就失效的结构) */
+  | 'unsupported-layout'
 
 /** 写入失败要能被区分 —— 任何"实际没写入"的路径都不许在 UI 上报成功 */
 export class MetadataWriteError extends Error {
@@ -33,6 +41,15 @@ export class MetadataWriteError extends Error {
     this.name = 'MetadataWriteError'
   }
 }
+
+/**
+ * 隐写副本在这次写入里的结局。
+ * - `none` 原图没有隐写
+ * - `rewritten` 按原形态(通道 / 是否压缩 / NAI 外壳或纯文本)用新内容重写了
+ * - `wiped` 原载荷解不开或与目标格式对不上,只能抹掉 —— 编辑器要提示
+ * - `unchecked` 像素布局不是 8-bit RGBA 非隔行,纯 JS 读不了,隐写状态未知
+ */
+export type StealthWriteOutcome = 'none' | 'rewritten' | 'wiped' | 'unchecked'
 
 /**
  * Write metadata back to a PNG image.
@@ -46,6 +63,15 @@ export async function writePNGMetadata(
   metadata: ParsedMetadata,
   source: ImageSource
 ): Promise<Blob> {
+  return (await writePNGMetadataWithReport(imageBlob, metadata, source)).blob
+}
+
+/** 同 writePNGMetadata,另外报告隐写副本怎么处理的。编辑器用这个 */
+export async function writePNGMetadataWithReport(
+  imageBlob: Blob,
+  metadata: ParsedMetadata,
+  source: ImageSource
+): Promise<{ blob: Blob; stealth: StealthWriteOutcome }> {
   if (source !== 'sd' && source !== 'nai') {
     throw new MetadataWriteError('unsupported-source', `Cannot write metadata for source "${source}"`)
   }
@@ -71,43 +97,80 @@ export async function writePNGMetadata(
     ? encodeSDMetadata(metadata)
     : encodeNAIMetadata(metadata, kept)
 
+  // 隐写副本要在追踪 chunk 加进来之前取值:它只镜像图片元数据,不带编辑痕迹
+  const written = new Map(newChunks.map(chunk => [extractKeyword(chunk.data), chunkText(chunk)]))
+
   newChunks.push(createTraceChunk())
 
   const iendIndex = kept.findIndex(chunk => chunk.name === 'IEND')
   if (iendIndex === -1) kept.push(...newChunks)
   else kept.splice(iendIndex, 0, ...newChunks)
 
-  return new Blob([new Uint8Array(encode(kept))], { type: 'image/png' })
+  const { chunks: finalChunks, outcome } = syncStealthCopy(kept, written, source)
+  return { blob: new Blob([new Uint8Array(encode(finalChunks))], { type: 'image/png' }), stealth: outcome }
+}
+
+/**
+ * NAI 原生 PNG 在 alpha 最低位里还藏着一份完整元数据。只换文本块的话,导出图的 alpha 里
+ * 仍是**原始**提示词 —— 任何读 alpha 的工具(A1111 stealth 插件、NAI 自己的导入)都能拿到。
+ * 所以有隐写就按原形态重写一份,让两份一致;做不到就抹掉,绝不留旧的。
+ */
+function syncStealthCopy(
+  chunks: PngChunkLike[],
+  written: Map<string, string>,
+  source: 'sd' | 'nai'
+): { chunks: PngChunkLike[]; outcome: StealthWriteOutcome } {
+  const image = decodeRgba8(chunks)
+  if (!image) return { chunks, outcome: 'unchecked' }
+  const hit = detectStealth(image.pixels, image.width, image.height)
+  if (!hit) return { chunks, outcome: 'none' }
+
+  const next = rebuildStealthContent(decodeStealthPayload(hit), written, source)
+  let outcome: StealthWriteOutcome = 'wiped'
+  if (next) {
+    try {
+      writeStealth(image.pixels, image.width, image.height, hit.channel, hit.compressed, encodeStealthPayload(next, hit.compressed))
+      outcome = 'rewritten'
+    } catch {
+      // 新载荷塞不下(极小的图):退回抹除
+      wipeStealth(image.pixels, hit.channel)
+    }
+  } else {
+    wipeStealth(image.pixels, hit.channel)
+  }
+  return { chunks: encodeRgba8(chunks, image), outcome }
+}
+
+/**
+ * 保持原载荷的形态与键集合:NAI 外壳逐键换成刚写出的同名文本块(原外壳没有的键不新增,
+ * 例如 NAI 隐写里本来就没有 Title);A1111 纯文本换成新的 parameters。形态与目标格式对不上返回 null。
+ */
+function rebuildStealthContent(
+  original: StealthContent | null,
+  written: Map<string, string>,
+  source: 'sd' | 'nai'
+): StealthContent | null {
+  if (!original) return null
+  if (original.kind === 'nai-json' && source === 'nai') {
+    const json: Record<string, unknown> = {}
+    for (const [key, value] of Object.entries(original.json)) {
+      json[key] = written.has(key) ? written.get(key) : value
+    }
+    return { kind: 'nai-json', json }
+  }
+  if (original.kind === 'text' && source === 'sd') {
+    const text = written.get('parameters')
+    return text === undefined ? null : { kind: 'text', text }
+  }
+  return null
+}
+
+function chunkText(chunk: PngChunkLike): string {
+  const split = chunk.data.indexOf(0)
+  return new TextDecoder().decode(chunk.data.slice(split + 1))
 }
 
 // ===== chunk 基础设施 =====
-
-function isTextLikeChunk(name: string): boolean {
-  return name === 'tEXt' || name === 'iTXt' || name === 'zTXt'
-}
-
-/** tEXt / iTXt / zTXt 都以 `keyword\0` 开头,所以一个实现够用 */
-function extractKeyword(data: Uint8Array): string {
-  let keywordEnd = data.length
-  for (let i = 0; i < data.length; i++) {
-    if (data[i] === 0x00) {
-      keywordEnd = i
-      break
-    }
-  }
-  return new TextDecoder().decode(data.slice(0, keywordEnd))
-}
-
-/** 手搓 tEXt:`keyword\0content` */
-function createTextChunk(keyword: string, content: string): PngChunkLike {
-  const keywordBytes = new TextEncoder().encode(keyword)
-  const contentBytes = new TextEncoder().encode(content)
-  const data = new Uint8Array(keywordBytes.length + 1 + contentBytes.length)
-  data.set(keywordBytes, 0)
-  data[keywordBytes.length] = 0
-  data.set(contentBytes, keywordBytes.length + 1)
-  return { name: 'tEXt', data }
-}
 
 /** 编辑痕迹。重复导出是替换(keyword 已在 doomed 里),不会累加 */
 function createTraceChunk(): PngChunkLike {
@@ -195,14 +258,18 @@ function hoistSteps(parts: string[]): void {
 
 // ===== NovelAI =====
 
-function encodeNAIMetadata(metadata: ParsedMetadata, keptChunks: PngChunkLike[]): PngChunkLike[] {
-  const comment = buildNAIComment(metadata)
-
+/** NAI 两个容器(PNG 文本块 / webp EXIF 外壳)共用的「无内容可写」判定 */
+export function assertNAIContent(metadata: ParsedMetadata, comment: Record<string, unknown>): void {
   const hasContent = Boolean(metadata.prompt || metadata.negativePrompt)
     || Object.entries(comment).some(([key, value]) => key !== 'prompt' && key !== 'uc' && !isBlank(value))
   if (!hasContent) {
     throw new MetadataWriteError('nothing-to-write', 'No NAI metadata to write')
   }
+}
+
+function encodeNAIMetadata(metadata: ParsedMetadata, keptChunks: PngChunkLike[]): PngChunkLike[] {
+  const comment = buildNAIComment(metadata)
+  assertNAIContent(metadata, comment)
 
   const chunks: PngChunkLike[] = [
     createTextChunk('Description', metadata.prompt || ''),
@@ -228,7 +295,8 @@ function encodeNAIMetadata(metadata: ParsedMetadata, keptChunks: PngChunkLike[])
   return chunks
 }
 
-function buildNAIComment(metadata: ParsedMetadata): Record<string, unknown> {
+/** 以原 Comment JSON 为底只换改过的字段。webp 写侧也走这一个,两个容器的替换规则不能分叉 */
+export function buildNAIComment(metadata: ParsedMetadata): Record<string, unknown> {
   let comment: Record<string, unknown> = {}
   if (metadata.rawText) {
     try {

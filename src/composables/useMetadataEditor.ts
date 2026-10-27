@@ -21,11 +21,26 @@ export interface EditingImage {
   originalMetadata: ParsedMetadata
 }
 
+/** 编辑器能写回的容器。webp 只收 NAI gallery 那种 EXIF 外壳 */
+export type EditableContainer = 'png' | 'webp'
+
+/**
+ * 能不能进编辑器看的是**重新解析出的**容器与匹配分支。工具箱上传与图库详情面板共用这一个判定 ——
+ * 只按 source 放行的话,SD 写在 UserComment 里的 webp / jpeg 也能进来,导出时才失败。
+ */
+export function editableContainer(parsed: ParsedMetadata): EditableContainer | null {
+  const container = parsed.diagnostics?.container
+  if (container === 'png') return 'png'
+  if (container === 'webp' && parsed.diagnostics?.matchedBy === 'nai:exif-usercomment-json') return 'webp'
+  return null
+}
+
 export interface EditorSession {
   id?: string
   filename: string
   blob: Blob
   source: ImageSource
+  container: EditableContainer
   /** 工作态,双向绑定到界面 */
   metadata: ParsedMetadata
   /** 载入时的原始元数据,脏态对比与回退的基准 */
@@ -201,6 +216,7 @@ export function useMetadataEditor() {
       filename: image.filename || 'image.png',
       blob: image.blob,
       source: image.source,
+      container: editableContainer(image.metadata) ?? 'png',
       metadata: cloneParsedMetadata(image.metadata),
       originalMetadata: cloneParsedMetadata(image.originalMetadata),
       stealth: Boolean(image.metadata.stealth),

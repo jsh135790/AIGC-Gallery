@@ -6,6 +6,7 @@ import { PanelLeft, PanelLeftClose } from 'lucide-vue-next'
 import { Button } from '@/components/ui/button'
 import { useI18n } from '@/composables/useI18n'
 import { SIDEBAR_NAVIGATE } from './sidebar-navigate'
+import { TOOLBAR_ACTIONS_ID, TOOLBAR_STATUS_ID } from './toolbar-targets'
 
 withDefaults(defineProps<{
   /** toolbar 标题(mono 呈现);也可用 #toolbar 插槽完全自定义 */
@@ -87,10 +88,14 @@ provide(SIDEBAR_NAVIGATE, closeSidebarOnMobile)
             {{ title }}
           </h2>
 
+          <!-- 工具出口(见 toolbar-targets.ts)。没有工具往里送时 empty:hidden,不多占一份 gap -->
+          <div :id="TOOLBAR_STATUS_ID" class="flex shrink-0 items-center gap-2.5 border-l pl-3 empty:hidden" />
+
           <slot name="toolbar" />
 
           <div class="ml-auto flex shrink-0 items-center gap-1.5">
             <slot name="toolbar-end" />
+            <div :id="TOOLBAR_ACTIONS_ID" class="flex shrink-0 items-center gap-2 empty:hidden" />
           </div>
         </div>
 
@@ -98,8 +103,8 @@ provide(SIDEBAR_NAVIGATE, closeSidebarOnMobile)
         <slot name="toolbar-extra" />
       </div>
 
-      <!-- Content — 40px 坐标纸打底(取代此前全屏 fixed 的胶片颗粒) -->
-      <div class="grid-paper flex-1 overflow-y-auto" :class="padded ? 'p-4 md:p-6' : ''">
+      <!-- Content。坐标纸不再铺整片背景,只留在卡片占位与虚线空态这类「空位」里 -->
+      <div class="flex-1 overflow-y-auto" :class="padded ? 'p-4 md:p-6' : ''">
         <slot />
       </div>
     </main>

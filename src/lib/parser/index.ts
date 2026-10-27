@@ -1,6 +1,7 @@
-import { readPngTextEntries, readExifUserComment, sniffContainer } from './png-parser'
+import { readPngTextEntries, readExifEntries, sniffContainer } from './png-parser'
 import { parseSDWebUI } from './sd-parser'
-import { parseNovelAI, parseNovelAIStealth, extractStealthPng } from './nai-parser'
+import { parseNaiEnvelope, parseNovelAI, parseNovelAIStealth } from './nai-parser'
+import { readStealthFromImage } from './stealth'
 import { parseComfyUI } from './comfy-parser'
 import { TRACE_KEYWORD } from './trace'
 import { getTagsFromPrompt } from './tag-analyzer'
@@ -107,16 +108,20 @@ async function parsePngMetadata(file: Blob, imageSrc?: string): Promise<ParsedMe
    */
   if (imageSrc) {
     // 报告传进去:魔数对上但解不开时它会记一条,而不是伪装成"没有元数据"
-    const stealthData = await extractStealthPng(imageSrc, report)
-    if (stealthData) {
-      // 标记出来:写回只写标准 chunk,alpha 里那份不会同步,编辑器要给警告
-      const parsed = parseNovelAIStealth(stealthData, report)
+    const stealth = await readStealthFromImage(imageSrc, report)
+    if (stealth?.content) {
+      // 载荷两种形态:NAI 的 JSON 外壳,A1111 stealth-pnginfo 插件的 parameters 纯文本
+      const isNai = stealth.content.kind === 'nai-json'
+      const parsed = stealth.content.kind === 'nai-json'
+        ? parseNovelAIStealth(stealth.content.json, report)
+        : parseSDWebUI(stealth.content.text)
       return {
         ...parsed,
+        // 标记出来:元数据只在像素里,编辑器据此提示「导出会同时写文本块并重写隐写」
         stealth: true,
         diagnostics: {
           container: 'png',
-          matchedBy: 'nai:stealth-alpha-lsb',
+          matchedBy: isNai ? 'nai:stealth-alpha-lsb' : 'sd:stealth-lsb',
           entries,
           unconsumedKeys: report.unconsumedKeys,
         },
@@ -139,17 +144,32 @@ function reportUnconsumed(report: ParseReport, entries: RawMetadataEntry[], cons
 }
 
 /**
- * JPEG / WebP / AVIF:目前只读 EXIF UserComment 一个标签。
+ * JPEG / WebP / AVIF:读 EXIF UserComment(+ IFD0 文本标签,只给查看器看)。
  *
- * 产出的是一条真正的 `RawMetadataEntry`(不是从解码后的字符串现搓一个)——
+ * 产出的是真正的 `RawMetadataEntry`(不是从解码后的字符串现搓一个)——
  * 于是查看器第一层对这些容器不再是空的,`byteLength` 是真实字节数,
  * 编码回退与 JIS 不支持也能在第三层如实报出来。
  */
 async function parseExifMetadata(file: Blob, container: MetadataContainerKind): Promise<ParsedMetadata> {
-  const entry = await readExifUserComment(file)
-  const entries: RawMetadataEntry[] = entry ? [entry] : []
+  const entries = await readExifEntries(file)
+  const comment = entries.find(e => e.keyword === 'UserComment')
   const base = { container, entries }
-  const text = entry?.text ?? ''
+  const text = comment?.text ?? ''
+
+  /*
+   * NAI 官方 gallery 的 webp:UserComment 是一层 JSON 外壳,形状与 alpha 隐写解出的对象相同。
+   * 必须排在 `Steps:` 启发式前面 —— JSON 解析成功是更强的信号,而提示词里完全可能出现 "Steps:"。
+   * IFD0 的 ImageDescription / Software 是外壳的重复抄写(Software 存的还是模型串,与外壳里
+   * 的 `Software: NovelAI` 同名不同义),不进 parameters,也不算没消费。
+   */
+  const envelope = parseNaiEnvelope(text)
+  if (envelope) {
+    const report: ParseReport = { unconsumedKeys: [] }
+    return {
+      ...parseNovelAIStealth(envelope, report),
+      diagnostics: { ...base, matchedBy: 'nai:exif-usercomment-json', unconsumedKeys: report.unconsumedKeys },
+    }
+  }
 
   if (text.includes('Steps:')) {
     return { ...parseSDWebUI(text), diagnostics: { ...base, matchedBy: 'sd:exif-usercomment', unconsumedKeys: [] } }
@@ -170,7 +190,7 @@ async function parseExifMetadata(file: Blob, container: MetadataContainerKind): 
    */
   return unknownResult('', {
     ...base,
-    matchedBy: entry ? 'exif-usercomment-unparsed' : 'exif-no-usercomment',
+    matchedBy: comment ? 'exif-usercomment-unparsed' : 'exif-no-usercomment',
   })
 }
 

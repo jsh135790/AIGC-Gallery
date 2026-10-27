@@ -321,6 +321,15 @@
     color: hsl(var(--dim));
   }
 
+  /*
+   * 中文下收字距、抬一档字号。.14em 字距 + 大写是给拉丁大写标签的;汉字没有大小写,
+   * 10px 又已在可读下限,照搬只会把「未修改」拉成「未 修 改」。<html lang> 由 useI18n 维护。
+   */
+  :lang(zh) .micro {
+    font-size: 11px;
+    letter-spacing: 0.02em;
+  }
+
   /* 数值读出:等宽数字 + 斜杠零 */
   .readout {
     font-variant-numeric: tabular-nums slashed-zero;

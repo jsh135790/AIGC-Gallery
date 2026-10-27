@@ -17,6 +17,7 @@
     "clsx": "^2.1.1",
     "dexie": "^4.3.0",
     "exifreader": "^4.36.1",
+    "fflate": "^0.8.3",
     "lucide-vue-next": "^0.563.0",
     "pako": "^2.1.0",
     "pinia": "^3.0.4",

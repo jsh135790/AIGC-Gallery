@@ -1,13 +1,15 @@
 <script setup lang="ts">
 import { ref, onMounted, computed, watch } from 'vue'
+import { useRouter } from 'vue-router'
 import {
-  ArrowUpDown, Trash2, CheckSquare, X, LayoutGrid, Columns3, Eye, EyeOff,
+  ArrowUpDown, Trash2, CheckSquare, X, LayoutGrid, Columns3, Eye, EyeOff, Eraser,
 } from 'lucide-vue-next'
 import { useAigcStore } from '@/stores/aigcStore'
 import { useToast } from '@/composables/useToast'
 import { useI18n } from '@/composables/useI18n'
 import { useAigcSettings } from '@/composables/useAigcSettings'
 import { usePrivacyMode } from '@/composables/usePrivacyMode'
+import { useMetadataScrubber } from '@/composables/useMetadataScrubber'
 import { parseImageMetadata, generateThumbnail, getTagsFromPrompt } from '@/lib/parser'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
@@ -223,6 +225,15 @@ async function batchSetNsfw(nsfw: boolean) {
   toast.success(t(nsfw ? 'privacy.batchMarked' : 'privacy.batchUnmarked', { count: String(ids.length) }))
 }
 
+// 清除结果只下载、不回写,所以这里只是把选中的图交给工具箱,图库本身不动
+const router = useRouter()
+const { loadLibraryImages } = useMetadataScrubber()
+async function batchScrub() {
+  const rows = store.images.filter(image => image.id != null && selectedIds.value.has(image.id))
+  await loadLibraryImages(rows)
+  router.push('/toolbox?tool=metadata-scrubber')
+}
+
 // Reactive current nav label
 const currentFolderLabel = computed(() => {
   const item = store.folderNavItems.find(f => f.id === store.selectedFolderId)
@@ -296,6 +307,10 @@ const currentFolderLabel = computed(() => {
         <Button variant="outline" size="sm" class="gap-1.5 h-8" :title="t('privacy.batchUnmark')" @click="batchSetNsfw(false)">
           <Eye class="h-3.5 w-3.5" />
           <span class="hidden sm:inline text-xs">{{ t('privacy.batchUnmark') }}</span>
+        </Button>
+        <Button variant="outline" size="sm" class="gap-1.5 h-8" :title="t('aigc.scrubSelected', { count: String(selectedIds.size) })" @click="batchScrub">
+          <Eraser class="h-3.5 w-3.5" />
+          <span class="hidden sm:inline text-xs">{{ t('aigc.scrubSelected', { count: String(selectedIds.size) }) }}</span>
         </Button>
         <Button variant="destructive" size="sm" class="gap-1.5 h-8" @click="batchDelete">
           <Trash2 class="h-3.5 w-3.5" />

@@ -8,12 +8,12 @@ import { formatBytes } from '@/lib/format'
 import type { ImageSource } from '@/types'
 
 /*
- * 左栏:原图 + 读出 + 换图 + 警告位。
+ * 左栏:原图 + 读出 + 换图 + 警告位。编辑器与查看器共用,三个工具「已载入」长成一个样子。
  *
  * 预览封在 max-h-[38vh] 里 —— 旧版是 `<img class="w-full h-auto">`,一张 1024×1536
  * 的竖图能把整页拉到三屏长,操作按钮全被推到滚动底部。
  */
-const props = defineProps<{
+const props = withDefaults(defineProps<{
   imageUrl: string
   filename: string
   fileSize: number
@@ -22,7 +22,11 @@ const props = defineProps<{
   busy?: boolean
   /** 隐私遮挡。遮着时点预览 = 揭开,不展开灯箱 */
   masked?: boolean
-}>()
+  /** 换图时文件选择框的过滤。编辑器只写 PNG;查看器什么容器都读 */
+  accept?: string
+}>(), {
+  accept: 'image/png',
+})
 
 const emit = defineEmits<{
   expand: []
@@ -125,6 +129,8 @@ function onFileChange(event: Event) {
           <span class="micro">{{ t('metadata.filename') }}</span>
           <span class="readout break-all text-2xs font-medium" :title="filename">{{ filename }}</span>
         </div>
+        <!-- 各工具自己的读出行(查看器的容器 / 解析耗时),同样是 micro 标签 + 右对齐读数 -->
+        <slot name="readouts" />
       </div>
 
       <Button variant="outline" size="sm" class="w-full text-xs" :disabled="busy" @click="fileInput?.click()">
@@ -135,6 +141,6 @@ function onFileChange(event: Event) {
       <slot name="notices" />
     </div>
 
-    <input ref="fileInput" type="file" accept="image/png" class="hidden" @change="onFileChange" />
+    <input ref="fileInput" type="file" :accept="accept" class="hidden" @change="onFileChange" />
   </div>
 </template>

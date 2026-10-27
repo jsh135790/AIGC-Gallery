@@ -1,11 +1,14 @@
 <script setup lang="ts">
 import { computed, onUnmounted, ref, watch } from 'vue'
-import { ChevronDown, Database, Download, Hash, RotateCcw, TriangleAlert, Users, X } from 'lucide-vue-next'
+import { ChevronDown, Database, Download, RotateCcw, TriangleAlert, Users, X } from 'lucide-vue-next'
 import { useI18n } from '@/composables/useI18n'
+import { useFileDrop } from '@/composables/useFileDrop'
 import {
   cloneParsedMetadata,
+  editableContainer,
   useMetadataEditor,
   type ChangedField,
+  type EditorSession,
   type ParamRow,
 } from '@/composables/useMetadataEditor'
 import { useAigcStore } from '@/stores/aigcStore'
@@ -14,7 +17,9 @@ import { usePrivacyMode } from '@/composables/usePrivacyMode'
 import { parseImageMetadata } from '@/lib/parser'
 import { COMMON_PARAMETER_KEYS, PARAMETER_LABEL_KEYS, formatMetadataValue } from '@/lib/metadata-display'
 import { DERIVED_FIELDS } from '@/lib/parser/fields'
-import { MetadataWriteError, writePNGMetadata } from '@/lib/parser/png-writer'
+import { MetadataWriteError, writePNGMetadataWithReport } from '@/lib/parser/png-writer'
+import type { StealthWriteOutcome } from '@/lib/parser/png-writer'
+import { writeNAIWebPMetadata } from '@/lib/parser/webp-writer'
 import { downloadBlob } from '@/lib/download'
 import type { ImageSource } from '@/types'
 import { Button } from '@/components/ui/button'
@@ -35,14 +40,15 @@ import {
 import DropZone from '@/components/common/DropZone.vue'
 import ImageLightbox from '@/components/common/ImageLightbox.vue'
 import SectionLabel from '@/components/common/SectionLabel.vue'
+import { TOOLBAR_ACTIONS_ID, TOOLBAR_STATUS_ID } from '@/components/layout/toolbar-targets'
 import MetadataCharacterCard from './MetadataCharacterCard.vue'
-import MetadataEditorRail from './MetadataEditorRail.vue'
 import MetadataParamsRail from './MetadataParamsRail.vue'
 import MetadataPromptGroove from './MetadataPromptGroove.vue'
+import ToolImageRail from './ToolImageRail.vue'
 
 const { t } = useI18n()
 const aigcStore = useAigcStore()
-const { success, error, info } = useToast()
+const { success, error, info, warning } = useToast()
 const {
   session,
   changedFields,
@@ -60,6 +66,9 @@ function paramLabel(key: string): string {
 
 /** 值来自独立 tEXt chunk(原样透传),在这里改不会写进 Comment JSON */
 const LOCKED_PARAM_FIELDS = new Set(['source', 'generation_time'])
+
+/** 文件选择框的过滤。webp 里只有 NAI 的 EXIF 外壳能编辑,其余进来后由 editableContainer 挡住并说明 */
+const EDITOR_ACCEPT = 'image/png,image/webp'
 
 const NOTICE_TONE_CLASS = {
   bad: 'bg-destructive/10 text-destructive',
@@ -111,17 +120,24 @@ const isBare = computed(() => source.value === 'unknown')
 const canWriteBack = computed(() => Boolean(session.value?.id) && !isUnsupported.value && !isBare.value)
 const characters = computed(() => session.value?.metadata.v4Data?.characters ?? [])
 
-const sourceChip = computed(() => {
+/*
+ * 标题栏里的来源读出。写法与左栏读出一致(SD WebUI / NovelAI),普通灰字 ——
+ * 原来那只描边小框 + .micro 大写把「NAI · V4 · 1 个角色」拉成一串 10px 散字。
+ */
+const sourceText = computed(() => {
   const current = session.value
   if (!current) return ''
   if (current.source === 'nai') {
     const count = current.metadata.v4Data?.characters.length ?? 0
-    return count ? `NAI · V4 · ${t('metadata.characterCount', { count })}` : 'NOVELAI'
+    return count ? `NovelAI V4 · ${t('metadata.characterCount', { count })}` : 'NovelAI'
   }
-  if (current.source === 'sd') return 'SD WEBUI'
-  if (current.source === 'comfyui') return 'COMFYUI'
+  if (current.source === 'sd') return 'SD WebUI'
+  if (current.source === 'comfyui') return 'ComfyUI'
   return t('metadata.editor.noMetadata')
 })
+
+const statusTarget = `#${TOOLBAR_STATUS_ID}`
+const actionsTarget = `#${TOOLBAR_ACTIONS_ID}`
 
 /*
  * v4 的 base_caption 与顶层 prompt 原本就分叉时,导出不会动 base_caption
@@ -223,12 +239,17 @@ const diffRows = computed(() => changedFields.value.map(field => ({
     : t('metadata.editor.diffDelta', { n: `${field.delta > 0 ? '+' : ''}${field.delta}` }),
 })))
 
-const exportTargets = computed<Array<{ target: ImageSource; label: string }>>(() => isBare.value
-  ? [
-      { target: 'sd', label: t('metadata.editor.exportAsSd') },
-      { target: 'nai', label: t('metadata.editor.exportAsNai') },
-    ]
-  : [{ target: source.value, label: t('metadata.editor.exportPng') }])
+const isWebp = computed(() => session.value?.container === 'webp')
+
+const exportTargets = computed<Array<{ target: ImageSource; label: string }>>(() => {
+  if (isWebp.value) return [{ target: 'nai', label: t('metadata.editor.exportWebp') }]
+  return isBare.value
+    ? [
+        { target: 'sd', label: t('metadata.editor.exportAsSd') },
+        { target: 'nai', label: t('metadata.editor.exportAsNai') },
+      ]
+    : [{ target: source.value, label: t('metadata.editor.exportPng') }]
+})
 
 /**
  * 用原始值当类型参照:清空再重填时类型不会来回跳。
@@ -290,8 +311,8 @@ async function loadFile(file: File) {
      * 会把一张真 PNG 原地挡掉(点击选择却能进,同一个文件两种结果)。
      * sniffContainer 已经在 parseImageMetadata 内部跑过,这里只读它的结论。
      */
-    if (parsed.diagnostics?.container !== 'png') {
-      error(t('metadata.editor.onlyPng'))
+    if (!editableContainer(parsed)) {
+      error(t('metadata.editor.unsupportedContainer'))
       return
     }
 
@@ -324,6 +345,15 @@ function requestReplace(file: File) {
   }
   void loadFile(file)
 }
+
+/*
+ * 整块工作台都接拖入换图,走和「换图」按钮同一条路(脏时弹替换确认)。
+ * 导出 / 回写进行中不接:写回流程在 await 前捕获了会话。
+ */
+const { isDragOver, dropHandlers } = useFileDrop(
+  files => requestReplace(files[0]),
+  { disabled: () => busy.value },
+)
 
 /** 清空回空态。干净时直接走,不为一次无损操作弹窗 */
 function requestClose() {
@@ -380,20 +410,46 @@ const confirmCopy = computed(() => {
   }
 })
 
-function exportFilename(name: string): string {
-  const base = name.replace(/\.png$/i, '') || 'image'
-  return `${base}_edited.png`
+const CONTAINER_MIME = { png: 'image/png', webp: 'image/webp' } as const
+
+function exportFilename(current: EditorSession): string {
+  const base = current.filename.replace(/\.(png|webp)$/i, '') || 'image'
+  return `${base}_edited.${current.container}`
 }
+
+/** 按容器分派。webp 没有隐写副本可同步,结局恒为 none */
+async function writeSession(
+  current: EditorSession,
+  target: ImageSource
+): Promise<{ blob: Blob; stealth: StealthWriteOutcome }> {
+  if (current.container === 'webp') {
+    return { blob: await writeNAIWebPMetadata(current.blob, current.metadata), stealth: 'none' }
+  }
+  return writePNGMetadataWithReport(current.blob, current.metadata, target)
+}
+
+const WRITE_ERROR_KEYS = {
+  'nothing-to-write': 'metadata.editor.nothingToWrite',
+  'unsupported-layout': 'metadata.editor.unsupportedLayout',
+  'unsupported-source': 'metadata.editor.unsupported',
+} as const
 
 function reportWriteError(err: unknown, fallbackKey: string) {
   if (err instanceof MetadataWriteError) {
-    error(t(err.code === 'nothing-to-write'
-      ? 'metadata.editor.nothingToWrite'
-      : 'metadata.editor.unsupported'))
+    error(t(WRITE_ERROR_KEYS[err.code]))
     return
   }
   console.error('Metadata write failed:', err)
   error(t(fallbackKey))
+}
+
+/*
+ * 写侧会按原形态重写 alpha 里的隐写副本。重写不成(载荷解不开)只能抹掉;像素布局读不了时
+ * 状态未知 —— 这两种情况要让用户知道,别让「导出成功」盖过去。
+ */
+function reportStealthOutcome(outcome: StealthWriteOutcome) {
+  if (outcome === 'wiped') warning(t('metadata.editor.stealthWiped'))
+  else if (outcome === 'unchecked' && session.value?.stealth) warning(t('metadata.editor.stealthUnchecked'))
 }
 
 async function handleExport(target: ImageSource) {
@@ -402,9 +458,10 @@ async function handleExport(target: ImageSource) {
 
   busy.value = true
   try {
-    const blob = await writePNGMetadata(current.blob, current.metadata, target)
-    downloadBlob(blob, exportFilename(current.filename))
+    const { blob, stealth } = await writeSession(current, target)
+    downloadBlob(blob, exportFilename(current))
     success(t('metadata.editor.exportDone'))
+    reportStealthOutcome(stealth)
   } catch (err) {
     reportWriteError(err, 'metadata.editor.exportFailed')
   } finally {
@@ -418,13 +475,13 @@ async function handleWriteBack() {
 
   busy.value = true
   try {
-    const blob = await writePNGMetadata(current.blob, current.metadata, current.source)
+    const { blob, stealth } = await writeSession(current, current.source)
     /*
      * 重新解析刚写出来的文件,拿它的读数入库 —— 库里存的和文件里躺的必须是同一份。
      * 顺带是一次自检:往返真丢了东西,这里立刻看得见。像素没变,缩略图不用重生成。
      */
     const reparsed = await parseImageMetadata(
-      new File([blob], current.filename, { type: 'image/png' })
+      new File([blob], current.filename, { type: CONTAINER_MIME[current.container] })
     )
     await aigcStore.updateImage(Number(current.id), {
       prompt: reparsed.prompt,
@@ -442,6 +499,7 @@ async function handleWriteBack() {
     current.metadata = cloneParsedMetadata(reparsed)
     commitAsOriginal()
     success(t('metadata.editor.writeBackDone'))
+    reportStealthOutcome(stealth)
   } catch (err) {
     reportWriteError(err, 'metadata.editor.writeBackFailed')
   } finally {
@@ -451,34 +509,29 @@ async function handleWriteBack() {
 </script>
 
 <template>
-  <div v-if="session" class="flex h-full min-w-0 flex-col">
+  <div v-if="session" class="relative flex h-full min-w-0 flex-col" v-on="dropHandlers">
     <!--
       三栏工作台:自己吃满高度、三栏各自滚动(Toolbox 对它关掉了 AppShell 的内边距)。
       注释放在根元素里面 —— 顶层注释会让组件编译成 fragment 根。
+      状态与操作不再自己叠一条栏,送进 AppShell 标题栏的两个出口(见 toolbar-targets.ts)。
     -->
-    <!-- 顶栏 —— 标题只在 AppShell 工具栏那一处,这里放状态与操作 -->
-    <div
-      class="glass-surface sticky top-0 z-30 flex h-11 shrink-0 items-center gap-2.5 overflow-x-auto border-b pr-3 pl-4 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
-    >
-      <Hash class="h-3.5 w-3.5 shrink-0 text-primary" />
-      <span class="hair micro shrink-0 rounded-sm px-1.5 py-0.5 text-muted-foreground">
-        {{ sourceChip }}
-      </span>
-
-      <span v-if="isDirty" class="flex shrink-0 items-center gap-1.5 text-primary">
+    <Teleport defer :to="statusTarget">
+      <span class="text-xs whitespace-nowrap text-muted-foreground">{{ sourceText }}</span>
+      <span v-if="isDirty" class="flex items-center gap-1.5 text-primary">
         <span class="pulse-amber h-1.5 w-1.5 rounded-full bg-primary" />
-        <span class="readout text-2xs">
+        <span class="readout text-xs whitespace-nowrap">
           {{ t('metadata.editor.dirtyCount', { count: String(changedFields.length) }) }}
         </span>
       </span>
-      <span v-else class="micro shrink-0">{{ t('metadata.editor.clean') }}</span>
+      <span v-else class="text-xs whitespace-nowrap text-dim">{{ t('metadata.editor.clean') }}</span>
+    </Teleport>
 
-      <span class="ml-auto" />
-
+    <!-- 标题栏里一律 h-8:size="sm" 是 h-9,在 48px 栏里就顶着上下两道线 -->
+    <Teleport defer :to="actionsTarget">
       <Button
         variant="outline"
         size="sm"
-        class="shrink-0 text-xs"
+        class="h-8 shrink-0 text-xs"
         :disabled="!isDirty || isUnsupported"
         @click="requestReset"
       >
@@ -490,7 +543,7 @@ async function handleWriteBack() {
         v-if="session.id"
         variant="outline"
         size="sm"
-        class="shrink-0 text-xs"
+        class="h-8 shrink-0 text-xs"
         :disabled="!isDirty || !canWriteBack || busy"
         @click="handleWriteBack"
       >
@@ -500,7 +553,7 @@ async function handleWriteBack() {
 
       <DropdownMenu>
         <DropdownMenuTrigger as-child>
-          <Button size="sm" class="shrink-0 text-xs" :disabled="isUnsupported || busy">
+          <Button size="sm" class="h-8 shrink-0 text-xs" :disabled="isUnsupported || busy">
             <Download class="h-3.5 w-3.5" />
             {{ t('metadata.editor.exportAction') }}
             <ChevronDown class="h-3 w-3" />
@@ -517,7 +570,7 @@ async function handleWriteBack() {
             {{ item.label }}
           </DropdownMenuItem>
           <p class="border-t px-2 pt-2 pb-1 text-2xs leading-relaxed text-dim">
-            {{ t('metadata.editor.exportNote') }}
+            {{ t(isWebp ? 'metadata.editor.exportNoteWebp' : 'metadata.editor.exportNote') }}
           </p>
         </DropdownMenuContent>
       </DropdownMenu>
@@ -526,7 +579,7 @@ async function handleWriteBack() {
       <Button
         variant="ghost"
         size="icon"
-        class="h-7 w-7 shrink-0"
+        class="h-8 w-8 shrink-0"
         :disabled="busy"
         :title="t('metadata.editor.clear')"
         :aria-label="t('metadata.editor.clear')"
@@ -534,19 +587,28 @@ async function handleWriteBack() {
       >
         <X class="h-3.5 w-3.5" />
       </Button>
+    </Teleport>
+
+    <!-- 拖入换图的提示层。pointer-events-none:不能挡住底下工作台收 dragleave / drop -->
+    <div
+      v-if="isDragOver"
+      class="pointer-events-none absolute inset-2 z-20 flex items-center justify-center rounded-lg border-2 border-dashed border-primary bg-primary/10"
+    >
+      <span class="panel rounded-md px-3 py-1.5 text-xs text-primary">{{ t('dropzone.dropToReplace') }}</span>
     </div>
 
     <!-- 三栏。lg 以下塌成单栏,整片一起滚 -->
     <div
       class="flex-1 overflow-y-auto lg:grid lg:min-h-0 lg:grid-cols-[12rem_minmax(0,1fr)_16rem] lg:overflow-visible xl:grid-cols-[14rem_minmax(0,1fr)_18.5rem]"
     >
-      <MetadataEditorRail
+      <ToolImageRail
         :image-url="imageUrl"
         :filename="session.filename"
         :file-size="session.blob.size"
         :source="session.source"
         :busy="busy"
         :masked="previewMasked"
+        :accept="EDITOR_ACCEPT"
         @expand="lightboxOpen = true"
         @reveal="privacy.reveal(previewRevealKey)"
         @pick-file="requestReplace"
@@ -562,7 +624,7 @@ async function handleWriteBack() {
             <span>{{ notice.text }}</span>
           </div>
         </template>
-      </MetadataEditorRail>
+      </ToolImageRail>
 
       <!-- 中栏:提示词 -->
       <div class="flex min-w-0 flex-col gap-4 p-4 lg:min-h-0 lg:overflow-y-auto">
@@ -627,7 +689,7 @@ async function handleWriteBack() {
   <div v-else class="p-4 md:p-6">
     <div class="mx-auto flex max-w-5xl flex-col gap-4">
       <DropZone
-        accept="image/png"
+        :accept="EDITOR_ACCEPT"
         :multiple="false"
         :label="t('metadata.editor.uploadHint')"
         :sublabel="t('metadata.editor.uploadSublabel')"

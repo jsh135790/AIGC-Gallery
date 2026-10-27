@@ -1,5 +1,9 @@
 import { ref } from 'vue'
 import { parseBlobMetadata } from '@/lib/parser'
+import { parseNovelAIStealth } from '@/lib/parser/nai-parser'
+import { parseSDWebUI } from '@/lib/parser/sd-parser'
+import { decodeStealthPayload, detectStealthFromImage } from '@/lib/parser/stealth'
+import type { StealthChannel } from '@/lib/parser/stealth'
 import { prettify } from '@/lib/format'
 import type { ImageSource, ParsedMetadata, RawMetadataEntry } from '@/types'
 
@@ -27,6 +31,41 @@ export interface InspectorSession {
   metadata: ParsedMetadata
   /** 解析耗时(ms),诊断层显示 */
   parseMs: number
+  /** alpha / RGB 最低位里有没有第二份元数据,与文本块是否一致 */
+  stealthCopy: StealthCopy
+}
+
+/**
+ * 隐写副本的状态。NAI 原生 PNG 文本块与隐写**两份并存**,解析器读到文本块就停了,
+ * 于是那份隐写一直看不见 —— 编辑器导出只改文本块、alpha 里留着原始提示词,就是这样漏过去的。
+ * - `n/a` 非 PNG
+ * - `source` 文本块里没有可识别的元数据,解析结果本身就来自隐写
+ * - `none` / `match` / `mismatch` / `unreadable`(魔数对上了但解不开)
+ */
+export type StealthCopy =
+  | { state: 'n/a' | 'source' | 'none' }
+  | { state: 'match' | 'mismatch' | 'unreadable'; channel: StealthChannel }
+
+/** 隐写探测走 canvas(任意像素布局都能读),只比对用户最在意的三项 */
+async function probeStealthCopy(blob: Blob, metadata: ParsedMetadata): Promise<StealthCopy> {
+  if (metadata.diagnostics?.container !== 'png') return { state: 'n/a' }
+  if (metadata.stealth) return { state: 'source' }
+  const url = URL.createObjectURL(blob)
+  try {
+    const hit = await detectStealthFromImage(url)
+    if (!hit) return { state: 'none' }
+    const content = decodeStealthPayload(hit)
+    if (!content) return { state: 'unreadable', channel: hit.channel }
+    const copy = content.kind === 'nai-json' ? parseNovelAIStealth(content.json) : parseSDWebUI(content.text)
+    const same = copy.prompt === metadata.prompt
+      && copy.negativePrompt === metadata.negativePrompt
+      && String(copy.parameters.seed ?? '') === String(metadata.parameters.seed ?? '')
+    return { state: same ? 'match' : 'mismatch', channel: hit.channel }
+  } catch {
+    return { state: 'none' }
+  } finally {
+    URL.revokeObjectURL(url)
+  }
 }
 
 const session = ref<InspectorSession | null>(null)
@@ -50,6 +89,7 @@ export function useMetadataInspector() {
         imageId: request.imageId,
         metadata,
         parseMs,
+        stealthCopy: await probeStealthCopy(request.blob, metadata),
       }
       session.value = next
       return next
@@ -99,12 +139,24 @@ export const MATCHED_BY_LABELS: Record<string, string> = {
   'sd:exif-usercomment': 'inspector.matched.sdExif',
   'nai:description-comment': 'inspector.matched.naiChunks',
   'nai:stealth-alpha-lsb': 'inspector.matched.naiStealth',
+  'nai:exif-usercomment-json': 'inspector.matched.naiExif',
+  'sd:stealth-lsb': 'inspector.matched.sdStealth',
   'comfyui:workflow': 'inspector.matched.comfyWorkflow',
   'comfyui:api': 'inspector.matched.comfyApi',
   'exif-usercomment-unparsed': 'inspector.matched.exifUnparsed',
   'exif-no-usercomment': 'inspector.matched.exifNone',
   'no-known-format': 'inspector.matched.none',
   'unrecognized-container': 'inspector.matched.unknownContainer',
+}
+
+/** 隐写副本状态 → i18n 键 + 语义色。`mismatch` 是这一行存在的理由,必须最显眼 */
+export const STEALTH_COPY_META: Record<StealthCopy['state'], { label: string; tone: string }> = {
+  'n/a': { label: 'inspector.stealthCopy.na', tone: 'text-dim' },
+  'source': { label: 'inspector.stealthCopy.source', tone: 'text-dim' },
+  'none': { label: 'inspector.stealthCopy.none', tone: 'text-dim' },
+  'match': { label: 'inspector.stealthCopy.match', tone: '' },
+  'mismatch': { label: 'inspector.stealthCopy.mismatch', tone: 'text-destructive' },
+  'unreadable': { label: 'inspector.stealthCopy.unreadable', tone: 'text-warning' },
 }
 
 /**

@@ -171,7 +171,7 @@ export async function readPngTextEntries(file: Blob): Promise<RawMetadataEntry[]
 /**
  * 按魔数分容器读取原始条目。
  *
- * JPEG / WebP / AVIF 也产出真正的条目(只有 UserComment 一条)—— 查看器的第一层
+ * JPEG / WebP / AVIF 也产出真正的条目(UserComment + IFD0 文本标签)—— 查看器的第一层
  * 因此对这些容器不再是空的,第三层也能报出编码回退与 JIS 不支持。
  * 「容器 → 条目」这个形状是刻意的:加 eXIf / XMP 时不用改任何调用方。
  */
@@ -180,8 +180,7 @@ export async function readMetadataContainer(file: Blob): Promise<MetadataContain
   const kind = sniffContainer(head)
   if (kind === 'png') return { kind, entries: await readPngTextEntries(file) }
   if (kind === 'jpeg' || kind === 'webp' || kind === 'avif') {
-    const entry = await readExifUserComment(file)
-    return { kind, entries: entry ? [entry] : [] }
+    return { kind, entries: await readExifEntries(file) }
   }
   return { kind, entries: [] }
 }
@@ -267,31 +266,49 @@ function stripTrailingNulls(text: string): string {
 }
 
 /**
- * 读 JPEG/WebP/AVIF 的 EXIF UserComment,产出一条 `RawMetadataEntry`。
- * 只读了 UserComment 一个标签,完整 EXIF / XMP 是二期的事(查看器会明说这一点)。
+ * IFD0 里会带元数据的 ASCII 标签。NAI 官方 gallery 的 webp 把 prompt 抄进 ImageDescription、
+ * 把模型串写进 Software —— 与 UserComment 外壳重复,但查看器第一层要让它们看得见:
+ * 清除工具删 EXIF 时删掉的正是这些。
  */
-export async function readExifUserComment(file: Blob): Promise<RawMetadataEntry | null> {
+export const EXIF_TEXT_TAGS = ['ImageDescription', 'Software', 'DocumentName', 'Artist', 'Copyright'] as const
+
+/**
+ * 读 JPEG/WebP/AVIF 的 EXIF:UserComment 一条 + IFD0 文本标签若干,各自产出一条 `RawMetadataEntry`。
+ * 完整 EXIF / XMP 仍是二期的事(查看器会明说这一点)。UserComment 永远排第一。
+ */
+export async function readExifEntries(file: Blob): Promise<RawMetadataEntry[]> {
+  let data: Record<string, { value?: unknown }>
   try {
     const ExifReader = await import('exifreader')
     // 传 ArrayBuffer 而不是 File:回补流程拿到的是库里的 Blob,没有 File 的 name/lastModified
-    const data = ExifReader.load(await file.arrayBuffer()) as Record<string, { value?: unknown }>
-    const value = data.UserComment?.value
-    if (value === undefined || value === null) return null
-
-    // UNDEFINED 型标签 exifreader 给字节数组;个别路径已经给了字符串
-    const bytes = Array.isArray(value)
-      ? new Uint8Array(value as number[])
-      : new TextEncoder().encode(String(value))
-
-    const { text, status } = decodeUserComment(bytes)
-    return {
-      keyword: 'UserComment',
-      text,
-      entryType: 'eXIf',
-      byteLength: bytes.length,
-      status,
-    }
+    data = ExifReader.load(await file.arrayBuffer()) as Record<string, { value?: unknown }>
   } catch {
-    return null
+    return []
   }
+
+  const entries: RawMetadataEntry[] = []
+  const comment = data.UserComment?.value
+  if (comment !== undefined && comment !== null) {
+    // UNDEFINED 型标签 exifreader 给字节数组;个别路径已经给了字符串
+    const bytes = Array.isArray(comment)
+      ? new Uint8Array(comment as number[])
+      : new TextEncoder().encode(String(comment))
+    const { text, status } = decodeUserComment(bytes)
+    entries.push({ keyword: 'UserComment', text, entryType: 'eXIf', byteLength: bytes.length, status })
+  }
+
+  for (const tag of EXIF_TEXT_TAGS) {
+    // ASCII 型标签 exifreader 已按 UTF-8 解好,按 NUL 分段给成字符串数组
+    const value = data[tag]?.value
+    const text = Array.isArray(value) ? value.map(String).join('\n') : typeof value === 'string' ? value : ''
+    if (!text) continue
+    entries.push({
+      keyword: tag,
+      text: stripTrailingNulls(text),
+      entryType: 'eXIf',
+      byteLength: new TextEncoder().encode(text).length,
+      status: 'ok',
+    })
+  }
+  return entries
 }
