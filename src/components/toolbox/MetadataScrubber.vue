@@ -145,7 +145,7 @@ const hasResults = computed(() => items.value.some(item => item.result))
 <template>
   <div class="p-4 md:p-6">
     <!-- 内边距由工具自管(Toolbox 页 padded=false),放在 max-w-5xl 外层以保持内容列宽不变 -->
-    <!-- 空态:拖放框独占整宽,说明放在下面(与编辑器 / 查看器的空态同形) -->
+    <!-- 空态:拖放框独占整宽 -->
     <div v-if="!items.length" class="mx-auto flex min-w-0 max-w-5xl flex-col gap-4">
       <DropZone
         multiple
@@ -155,7 +155,6 @@ const hasResults = computed(() => items.value.some(item => item.result))
         :sublabel="t('scrubber.dropSublabel')"
         @files="handleFiles"
       />
-      <p class="text-xs leading-relaxed text-muted-foreground">{{ t('scrubber.footnote') }}</p>
     </div>
 
     <div
@@ -374,8 +373,6 @@ const hasResults = computed(() => items.value.some(item => item.result))
             </Button>
           </div>
         </div>
-
-        <p class="border-t px-4 py-3 text-2xs leading-relaxed text-dim">{{ t('scrubber.footnote') }}</p>
       </aside>
     </div>
   </div>

@@ -149,20 +149,6 @@ function isActiveAccent(hex: string | null) {
 
       <!-- Actions -->
       <div class="flex items-center gap-1">
-        <!-- GitHub -->
-        <Button
-          variant="ghost"
-          size="icon"
-          class="h-9 w-9"
-          as="a"
-          href="https://github.com/jsh135790/aigc-gallery"
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          <Github class="h-4 w-4" />
-          <span class="sr-only">GitHub</span>
-        </Button>
-
         <!-- Privacy / boss key -->
         <Button
           variant="ghost"
@@ -390,7 +376,12 @@ function isActiveAccent(hex: string | null) {
           -->
           <div class="px-1">
             <SectionLabel>{{ t('about.authorEyebrow') }}</SectionLabel>
-            <p class="display mt-1 text-[28px] sm:text-[34px]">Pilot1337</p>
+            <a
+              href="https://pilotgarage.pub"
+              target="_blank"
+              rel="noopener noreferrer"
+              class="display mt-1 inline-block text-[28px] transition-colors hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background sm:text-[34px]"
+            >Pilot1337</a>
           </div>
 
           <Separator />

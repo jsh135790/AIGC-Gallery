@@ -569,9 +569,6 @@ async function handleWriteBack() {
             <Download class="h-3.5 w-3.5" />
             {{ item.label }}
           </DropdownMenuItem>
-          <p class="border-t px-2 pt-2 pb-1 text-2xs leading-relaxed text-dim">
-            {{ t(isWebp ? 'metadata.editor.exportNoteWebp' : 'metadata.editor.exportNote') }}
-          </p>
         </DropdownMenuContent>
       </DropdownMenu>
 
