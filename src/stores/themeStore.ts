@@ -4,7 +4,7 @@ import { ref, watch } from 'vue'
 export type Theme = 'light' | 'dark' | 'system'
 
 export const useThemeStore = defineStore('theme', () => {
-  const theme = ref<Theme>((localStorage.getItem('theme') as Theme) || 'dark')
+  const theme = ref<Theme>((localStorage.getItem('theme') as Theme) || 'system')
 
   function resolveSystemTheme(): boolean {
     // matchMedia can return false for "not dark" even when no preference.

@@ -242,12 +242,12 @@ async function handleInspectFromLibrary(imageId: number) {
 
               <div v-if="session.metadata.prompt" class="flex flex-col gap-1">
                 <SectionLabel>{{ t('metadata.prompt') }}</SectionLabel>
-                <pre class="hair max-h-32 overflow-auto rounded-md bg-background px-2.5 py-2 font-mono text-2xs leading-relaxed break-all whitespace-pre-wrap">{{ session.metadata.prompt }}</pre>
+                <pre class="border max-h-32 overflow-auto rounded-md bg-background px-2.5 py-2 font-mono text-2xs leading-relaxed break-all whitespace-pre-wrap">{{ session.metadata.prompt }}</pre>
               </div>
 
               <div v-if="session.metadata.negativePrompt" class="flex flex-col gap-1">
                 <SectionLabel>{{ t('metadata.negativePrompt') }}</SectionLabel>
-                <pre class="hair max-h-24 overflow-auto rounded-md bg-background px-2.5 py-2 font-mono text-2xs leading-relaxed break-all whitespace-pre-wrap text-muted-foreground">{{ session.metadata.negativePrompt }}</pre>
+                <pre class="border max-h-24 overflow-auto rounded-md bg-background px-2.5 py-2 font-mono text-2xs leading-relaxed break-all whitespace-pre-wrap text-muted-foreground">{{ session.metadata.negativePrompt }}</pre>
               </div>
 
               <div v-if="paramEntries.length" class="grid min-w-0 grid-cols-1 gap-x-5 gap-y-1.5 sm:grid-cols-2">
@@ -296,7 +296,7 @@ async function handleInspectFromLibrary(imageId: number) {
                 </button>
                 <pre
                   v-if="showRaw"
-                  class="hair max-h-72 overflow-auto rounded-md bg-background px-2.5 py-2 font-mono text-2xs leading-relaxed break-all whitespace-pre-wrap text-muted-foreground"
+                  class="border max-h-72 overflow-auto rounded-md bg-background px-2.5 py-2 font-mono text-2xs leading-relaxed break-all whitespace-pre-wrap text-muted-foreground"
                 >{{ rawText }}</pre>
               </div>
             </section>

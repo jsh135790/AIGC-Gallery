@@ -16,7 +16,7 @@ const forwardedProps = useForwardProps(delegatedProps)
   <TabsTrigger
     v-bind="forwardedProps"
     :class="cn(
-      'inline-flex items-center justify-center whitespace-nowrap rounded-sm px-3 py-1.5 text-sm font-medium transition-all duration-300 ease-out disabled:pointer-events-none disabled:opacity-45 data-[state=active]:bg-primary/10 data-[state=active]:text-primary',
+      'inline-flex items-center justify-center whitespace-nowrap rounded-full px-3.5 py-1.5 text-sm font-medium transition-colors disabled:pointer-events-none disabled:opacity-45 hover:text-foreground data-[state=active]:bg-thumb data-[state=active]:text-foreground data-[state=active]:shadow-thumb',
       props.class,
     )"
   >

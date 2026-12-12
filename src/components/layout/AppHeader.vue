@@ -93,10 +93,10 @@ function openAbout() {
   aboutOpen.value = true
 }
 
-// 主题色预设:默认(null)以琥珀 #ffb000 作为展示色点(= --primary 深色值,与主页同源)
+// 主题色预设:墨色(null)的色点取前景色,浅色下黑、深色下近白;选色后 --primary 被覆盖,它不跟着变
 const accentPresets = ACCENT_PRESETS.map(p => ({
   ...p,
-  swatch: p.hex ?? '#ffb000',
+  swatch: p.hex ?? 'hsl(var(--foreground))',
 }))
 
 function isActiveAccent(hex: string | null) {
@@ -116,31 +116,23 @@ function isActiveAccent(hex: string | null) {
         @click="router.push('/')"
       >
         <BrandIcon class="h-5 w-5 text-primary" />
-        <!-- .display = Big Shoulders 压缩体大写。纯拉丁串才安全(line-height .86 会裁中文) -->
-        <span class="display hidden text-[19px] sm:inline-block">AIGC Gallery</span>
+        <span class="hidden text-[17px] font-semibold tracking-[-0.01em] sm:inline-block">AIGC Gallery</span>
       </button>
 
-      <!-- Navigation:琥珀下划线式选中态 -->
-      <nav class="flex h-full items-center">
+      <!-- Navigation:活动项 = 主题色 10% 胶囊(与侧栏活动项同一规则) -->
+      <nav class="flex h-full items-center gap-1">
         <button
           v-for="item in navItems"
           :key="item.path"
-          class="relative flex h-full items-center gap-2 px-3 text-sm font-medium transition-colors"
+          class="flex h-8 items-center gap-2 rounded-full px-3 text-sm font-medium transition-colors"
           :class="route.path === item.path
-            ? 'text-foreground'
-            : 'text-muted-foreground hover:text-foreground'"
+            ? 'bg-primary/10 text-primary'
+            : 'text-muted-foreground hover:bg-muted hover:text-foreground'"
+          :aria-current="route.path === item.path ? 'page' : undefined"
           @click="router.push(item.path)"
         >
-          <component
-            :is="item.icon"
-            class="h-4 w-4"
-            :class="route.path === item.path ? 'text-primary' : ''"
-          />
+          <component :is="item.icon" class="h-4 w-4" />
           <span class="hidden sm:inline">{{ item.label }}</span>
-          <span
-            v-if="route.path === item.path"
-            class="absolute inset-x-2 -bottom-px h-0.5 rounded-full bg-primary"
-          />
         </button>
       </nav>
 
@@ -154,7 +146,7 @@ function isActiveAccent(hex: string | null) {
           variant="ghost"
           size="icon"
           class="h-9 w-9"
-          :class="bossActive && 'text-primary'"
+          :class="bossActive && 'bg-primary/10 text-primary hover:bg-primary/15 hover:text-primary'"
           :aria-pressed="bossActive"
           :title="privacyTitle"
           @click="toggleBoss"
@@ -172,7 +164,7 @@ function isActiveAccent(hex: string | null) {
         >
           <span class="relative inline-flex">
             <Info class="h-4 w-4" />
-            <!-- 未看过的新版本:琥珀小点(单强调色纪律内);语义交给下面的 sr-only 文案 -->
+            <!-- 未看过的新版本:主题色小点;语义交给下面的 sr-only 文案 -->
             <span v-if="hasUnseenUpdate" aria-hidden="true" class="absolute -right-1 -top-1 h-1.5 w-1.5 rounded-full bg-primary" />
           </span>
           <span class="sr-only">{{ hasUnseenUpdate ? t('update.badge') : t('nav.about') }}</span>
@@ -275,13 +267,13 @@ function isActiveAccent(hex: string | null) {
                 <EyeOff class="h-3.5 w-3.5 sm:h-4 sm:w-4 text-muted-foreground shrink-0" />
                 <span class="text-xs sm:text-sm">{{ t('settings.privacyLevel') }}</span>
               </div>
-              <div class="hair ml-6 grid grid-cols-3 rounded-md p-0.5" role="group" :aria-label="t('settings.privacyLevel')">
+              <div class="ml-6 grid grid-cols-3 rounded-full bg-muted p-0.5" role="group" :aria-label="t('settings.privacyLevel')">
                 <button
                   v-for="option in privacyLevels"
                   :key="option.value"
                   type="button"
-                  class="h-7 rounded-sm px-2 text-xs transition-colors"
-                  :class="privacyLevel === option.value ? 'bg-primary/10 text-primary' : 'text-muted-foreground hover:text-foreground'"
+                  class="h-7 rounded-full px-2 text-xs transition-colors"
+                  :class="privacyLevel === option.value ? 'bg-thumb font-medium text-foreground shadow-thumb' : 'text-muted-foreground hover:text-foreground'"
                   :aria-pressed="privacyLevel === option.value"
                   @click="privacyLevel = option.value"
                 >
@@ -300,7 +292,6 @@ function isActiveAccent(hex: string | null) {
               <Switch :model-value="shortcutEnabled" class="pointer-events-none" tabindex="-1" />
             </button>
             <BossKeyRecorder :disabled="!shortcutEnabled" />
-            <p class="text-2xs text-dim px-3">{{ t('settings.privacyHint') }}</p>
           </div>
 
           <!-- Artist Gallery Settings -->
@@ -338,12 +329,12 @@ function isActiveAccent(hex: string | null) {
 
             <!-- Custom prefix input -->
             <div class="px-3 pt-1">
-              <label class="text-2xs text-muted-foreground mb-1 block">{{ t('settings.customPrefix') }}</label>
+              <label class="mb-1.5 block text-xs text-muted-foreground">{{ t('settings.customPrefix') }}</label>
               <input
                 v-model="customPrefix"
                 :disabled="!canEditPrefix"
                 type="text"
-                class="w-full rounded-md border bg-background px-2.5 py-1.5 text-xs font-mono transition-colors disabled:opacity-45 disabled:cursor-not-allowed"
+                class="h-8 w-full rounded-full border bg-background px-3.5 text-xs font-mono transition-colors disabled:opacity-45 disabled:cursor-not-allowed"
                 placeholder="artist:"
               />
             </div>
@@ -369,18 +360,14 @@ function isActiveAccent(hex: string | null) {
 
         <!-- Author Tab -->
         <TabsContent value="author" class="mt-3 space-y-3">
-          <!--
-            铭牌。.display 自带 uppercase,所以 markup 里留可读的 Pilot1337;
-            line-height .86 裁中日韩字形那条限制不适用 —— 这是纯拉丁串。
-            字标不上琥珀:单强调色只留给 hover 的外链箭头和复制成功的对勾。
-          -->
+          <!-- 铭牌:Folio heading-l(28 / 600)。主题色只留给 hover 的外链箭头和复制成功的对勾 -->
           <div class="px-1">
             <SectionLabel>{{ t('about.authorEyebrow') }}</SectionLabel>
             <a
               href="https://pilotgarage.pub"
               target="_blank"
               rel="noopener noreferrer"
-              class="display mt-1 inline-block text-[28px] transition-colors hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background sm:text-[34px]"
+              class="mt-1 inline-block text-[28px] font-semibold leading-tight tracking-[-0.02em] underline-offset-4 hover:underline"
             >Pilot1337</a>
           </div>
 

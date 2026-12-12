@@ -86,7 +86,7 @@ function onFileChange(event: Event) {
     -->
     <button
       type="button"
-      class="hair group relative flex max-h-[38vh] min-h-[8rem] shrink-0 items-center justify-center overflow-hidden rounded-lg bg-background sm:w-42 lg:w-full"
+      class="border group relative flex max-h-[38vh] min-h-[8rem] shrink-0 items-center justify-center overflow-hidden rounded-lg bg-background sm:w-42 lg:w-full"
       :title="masked ? t('privacy.reveal') : t('lightbox.open')"
       @click="masked ? emit('reveal') : emit('expand')"
     >

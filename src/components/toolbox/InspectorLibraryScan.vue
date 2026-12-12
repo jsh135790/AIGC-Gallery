@@ -225,7 +225,7 @@ async function runBackfill() {
             v-for="{ kind, count } in issueCounts"
             :key="kind"
             type="button"
-            class="hair flex h-7 items-center gap-1.5 rounded-md px-2.5 text-xs transition-colors"
+            class="border flex h-7 items-center gap-1.5 rounded-md px-2.5 text-xs transition-colors"
             :class="filter === kind ? 'bg-accent text-foreground' : 'text-muted-foreground hover:bg-accent hover:text-foreground'"
             :aria-pressed="filter === kind"
             @click="toggleFilter(kind)"
@@ -242,7 +242,7 @@ async function runBackfill() {
             :key="finding.imageId"
             class="flex items-center gap-3 border-b px-3 py-2 transition-colors last:border-b-0 hover:bg-accent"
           >
-            <div class="hair relative h-10 w-10 shrink-0 overflow-hidden rounded-md bg-muted">
+            <div class="border relative h-10 w-10 shrink-0 overflow-hidden rounded-md bg-muted">
               <img
                 v-if="thumbUrls.get(finding.imageId)"
                 :src="thumbUrls.get(finding.imageId)"

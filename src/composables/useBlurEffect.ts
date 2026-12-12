@@ -5,15 +5,16 @@ const STORAGE_KEY = 'blur-effect-enabled'
 function getInitial(): boolean {
   const stored = localStorage.getItem(STORAGE_KEY)
   if (stored !== null) return stored === 'true'
-  return true
+  // 只作用于顶栏和工具栏;Folio 默认平面实底,所以默认关
+  return false
 }
 
 const blurEnabled = ref(getInitial())
 
 /*
  * 关掉模糊时给 <html> 挂 .no-blur。index.css 里 .no-blur 把 --glass-alpha 翻成 1
- * 并关掉 backdrop-filter,于是所有玻璃面的实底回退自动生效 —— 组件不必再各写一遍
- * `blurEnabled ? 'bg-x/80 backdrop-blur-xl' : 'bg-x'`(那正是 Toast 漏掉回退的原因)。
+ * 并关掉 backdrop-filter。玻璃面只剩顶栏和工具栏(.glass-surface),
+ * 侧栏、浮层、Toast 一律实底,不受这个开关影响。
  */
 function syncRootClass(val: boolean) {
   document.documentElement.classList.toggle('no-blur', !val)

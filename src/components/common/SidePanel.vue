@@ -24,9 +24,7 @@ const { t } = useI18n()
 
 <template>
   <Sheet :open="open" @update:open="v => emit('update:open', v)">
-    <!-- 底色/模糊/遮罩全部由 sheetVariants 的 .glass-surface + SheetContent 默认遮罩提供,
-         关掉模糊时 --glass-alpha 自动翻成 1,这里不需要再写 blurEnabled 三元。
-         border-l 由 sheetVariants 给,这里不重复。 -->
+    <!-- 实底与遮罩由 sheetVariants + SheetContent 默认遮罩提供,border-l 由 sheetVariants 给 -->
     <SheetContent
       side="right"
       class="flex w-full flex-col"

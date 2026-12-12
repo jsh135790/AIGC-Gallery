@@ -75,7 +75,7 @@ function isUnconsumed(keyword: string) {
             <span v-if="row.translatedKeyword" class="micro">{{ t('inspector.translatedKeyword') }}: {{ row.translatedKeyword }}</span>
           </div>
           <pre
-            class="hair max-h-72 overflow-auto rounded-md bg-background px-2.5 py-2 font-mono text-2xs leading-relaxed break-all whitespace-pre-wrap text-muted-foreground"
+            class="border max-h-72 overflow-auto rounded-md bg-background px-2.5 py-2 font-mono text-2xs leading-relaxed break-all whitespace-pre-wrap text-muted-foreground"
           >{{ row.pretty || t('inspector.emptyPayload') }}</pre>
         </div>
       </div>

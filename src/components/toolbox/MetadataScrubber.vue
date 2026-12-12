@@ -205,7 +205,7 @@ const hasResults = computed(() => items.value.some(item => item.result))
             class="flex flex-col gap-2 border-b px-4 py-2.5 last:border-b-0"
           >
             <div class="flex items-center gap-3">
-              <div class="hair relative h-12 w-12 shrink-0 overflow-hidden rounded-md bg-muted">
+              <div class="border relative h-12 w-12 shrink-0 overflow-hidden rounded-md bg-muted">
                 <img
                   v-if="previewUrls.get(item.key)"
                   :src="previewUrls.get(item.key)"

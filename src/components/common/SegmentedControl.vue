@@ -27,16 +27,16 @@ const emit = defineEmits<{
   <div
     role="group"
     :aria-label="ariaLabel"
-    class="hair shrink-0 rounded-md p-0.5"
+    class="shrink-0 rounded-full bg-muted p-0.5"
     :class="stretch ? 'flex w-full' : 'inline-flex w-fit'"
   >
     <button
       v-for="option in options"
       :key="option.value"
       type="button"
-      class="flex h-7 items-center justify-center gap-1.5 rounded-sm px-3 text-xs whitespace-nowrap transition-colors disabled:pointer-events-none disabled:opacity-45"
+      class="flex h-7 items-center justify-center gap-1.5 rounded-full px-3 text-xs whitespace-nowrap transition-colors disabled:pointer-events-none disabled:opacity-45"
       :class="[
-        option.value === modelValue ? 'bg-accent text-foreground' : 'text-muted-foreground hover:text-foreground',
+        option.value === modelValue ? 'bg-thumb font-medium text-foreground shadow-thumb' : 'text-muted-foreground hover:text-foreground',
         stretch && 'flex-auto',
       ]"
       :aria-pressed="option.value === modelValue"

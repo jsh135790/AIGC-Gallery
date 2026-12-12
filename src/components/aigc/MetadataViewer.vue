@@ -48,7 +48,7 @@ watch(() => props.image, () => { showMore.value = false })
     <!-- Source chip — neutral mono, single-accent discipline -->
     <div class="flex items-center gap-2">
       <span class="text-muted-foreground">{{ t('metadata.source') }}</span>
-      <span class="hair rounded-sm px-1.5 py-0.5 font-mono text-2xs uppercase tracking-wide text-muted-foreground">
+      <span class="border rounded-sm px-1.5 py-0.5 font-mono text-2xs uppercase tracking-wide text-muted-foreground">
         {{ image.source === 'sd' ? 'Stable Diffusion' : image.source === 'nai' ? 'NovelAI' : image.source === 'comfyui' ? 'ComfyUI' : t('metadata.unknownSource') }}
       </span>
     </div>

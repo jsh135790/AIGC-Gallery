@@ -29,7 +29,7 @@ const forwarded = useForwardPropsEmits(delegatedProps, emits)
     v-slot="slotProps"
     v-bind="forwarded"
     :class="cn(
-      'peer inline-flex size-3.5 shrink-0 cursor-pointer items-center justify-center rounded-[3px] border border-dim bg-transparent transition-colors hover:border-muted-foreground disabled:cursor-not-allowed disabled:opacity-45 data-[state=checked]:border-primary data-[state=checked]:bg-primary data-[state=checked]:text-primary-foreground data-[state=indeterminate]:border-primary data-[state=indeterminate]:bg-primary data-[state=indeterminate]:text-primary-foreground',
+      'peer inline-flex size-3.5 shrink-0 cursor-pointer items-center justify-center rounded-[4px] border border-dim bg-transparent transition-colors hover:border-muted-foreground disabled:cursor-not-allowed disabled:opacity-45 data-[state=checked]:border-primary data-[state=checked]:bg-primary data-[state=checked]:text-primary-foreground data-[state=indeterminate]:border-primary data-[state=indeterminate]:bg-primary data-[state=indeterminate]:text-primary-foreground',
       props.class,
     )"
   >

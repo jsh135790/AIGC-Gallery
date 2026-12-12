@@ -61,8 +61,8 @@ onUnmounted(stop)
       <span class="pl-6 text-muted-foreground">{{ t('settings.bossKeyBinding') }}</span>
       <div class="flex items-center gap-1.5">
         <kbd
-          class="hair min-w-[2rem] rounded-sm px-1.5 py-0.5 text-center font-mono text-2xs"
-          :class="recording ? 'hair-amber text-primary' : 'text-foreground'"
+          class="min-w-[2rem] rounded-md border px-1.5 py-0.5 text-center font-mono text-2xs"
+          :class="recording ? 'border-primary bg-primary/10 text-primary' : 'bg-muted text-foreground'"
         >
           {{ recording ? t('settings.bossKeyListening') : bindingLabel }}
         </kbd>

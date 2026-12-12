@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { inject } from 'vue'
 import { cn } from '@/lib/utils'
-import SteppedNumber from '@/components/common/SteppedNumber.vue'
 import { SIDEBAR_NAVIGATE } from './sidebar-navigate'
 
 withDefaults(defineProps<{
@@ -35,11 +34,12 @@ function handleClick() {
   <button
     type="button"
     :class="cn(
-      'group flex w-full items-center gap-2.5 rounded-md px-2.5 text-left text-sm transition-colors',
-      description ? 'py-2' : 'h-9',
+      'group flex w-full items-center gap-2.5 px-3 text-left text-sm transition-colors',
+      description ? 'rounded-xl py-2' : 'h-9 rounded-full',
+      // 活动项 = 主题色 10% 填充 + 主题色字;墨色下填充比 hover 的 soft-cloud 深一级,字从 graphite 变墨黑
       active
         ? 'bg-primary/10 text-primary'
-        : 'text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground',
+        : 'text-sidebar-foreground hover:bg-muted hover:text-foreground',
     )"
     @click="handleClick"
   >
@@ -58,13 +58,11 @@ function handleClick() {
       <span v-if="description" class="block truncate text-xs text-muted-foreground">{{ description }}</span>
     </span>
 
-    <!-- 计数:步进跳变而非平滑补间 -->
-    <SteppedNumber
+    <span
       v-if="count !== undefined"
-      :value="count"
-      class="shrink-0 font-mono text-2xs"
+      class="readout shrink-0 text-xs"
       :class="active ? 'text-primary' : 'text-dim'"
-    />
+    >{{ count }}</span>
 
     <!-- 尾部操作(⋯ 菜单等,悬停显现) -->
     <span

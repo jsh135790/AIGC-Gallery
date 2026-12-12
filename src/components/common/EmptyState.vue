@@ -14,7 +14,7 @@ withDefaults(defineProps<{
   <div
     :class="cn(
       'flex flex-col items-center justify-center gap-3 px-6 py-16 text-center',
-      variant === 'dashed' && 'rounded-lg border border-dashed grid-paper',
+      variant === 'dashed' && 'rounded-lg bg-muted',
     )"
   >
     <div v-if="$slots.icon" class="text-dim [&_svg]:h-10 [&_svg]:w-10 [&_svg]:stroke-[1.25]">

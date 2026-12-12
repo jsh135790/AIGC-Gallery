@@ -17,7 +17,7 @@ const forwardedProps = useForwardProps(delegatedProps)
   <SelectTrigger
     v-bind="forwardedProps"
     :class="cn(
-      'flex h-10 w-full items-center justify-between rounded-md border border-input bg-background px-3 py-2 text-sm data-[placeholder]:text-muted-foreground disabled:cursor-not-allowed disabled:opacity-45 [&>span]:truncate text-start',
+      'flex h-9 w-full items-center justify-between gap-2 rounded-full border border-input bg-background pl-4 pr-3 py-2 text-sm data-[placeholder]:text-muted-foreground disabled:cursor-not-allowed disabled:opacity-45 [&>span]:truncate text-start',
       props.class,
     )"
   >

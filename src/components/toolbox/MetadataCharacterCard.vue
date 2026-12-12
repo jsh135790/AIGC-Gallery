@@ -34,7 +34,7 @@ const title = computed(() => t('metadata.character', { idx: String(props.charact
 </script>
 
 <template>
-  <div class="hair flex flex-col gap-2 rounded-lg px-3 py-2.5">
+  <div class="border flex flex-col gap-2 rounded-lg px-3 py-2.5">
     <div class="flex min-w-0 flex-wrap items-center gap-2">
       <span class="text-2xs font-semibold">{{ title }}</span>
       <span v-if="character.centers.length" class="readout ml-auto flex min-w-0 items-start gap-1 text-2xs text-dim [overflow-wrap:anywhere]">

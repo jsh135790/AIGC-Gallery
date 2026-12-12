@@ -63,11 +63,11 @@ async function copyPrompt() {
 
 <template>
   <div
-    class="panel group relative cursor-pointer overflow-hidden rounded-lg transition-colors hover:border-primary/28"
+    class="panel group relative cursor-pointer overflow-hidden rounded-lg transition-colors hover:border-foreground/25"
     @click="emit('view', artist)"
   >
     <!-- Image -->
-    <div class="grid-paper relative aspect-[3/4] overflow-hidden bg-muted">
+    <div class="relative aspect-[3/4] overflow-hidden bg-muted">
       <img
         v-if="thumbnailUrl"
         :src="thumbnailUrl"
@@ -108,7 +108,7 @@ async function copyPrompt() {
         </Badge>
         <span
           v-if="showNsfwChip"
-          class="rounded-sm border bg-background/85 text-foreground backdrop-blur-sm px-1.5 py-0 font-mono text-2xs uppercase"
+          class="rounded-full bg-background/90 px-2 py-px text-2xs font-medium text-foreground backdrop-blur-sm"
         >
           NSFW
         </span>

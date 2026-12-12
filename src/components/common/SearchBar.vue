@@ -51,11 +51,11 @@ function clear() {
 
 <template>
   <div class="relative">
-    <Search class="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground pointer-events-none" />
+    <Search class="absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground pointer-events-none" />
     <Input
       v-model="localValue"
       :placeholder="effectivePlaceholder"
-      class="pl-9 pr-8 bg-muted focus:bg-background transition-colors"
+      class="pl-10 pr-9 bg-muted focus:bg-background transition-colors"
       @update:model-value="onInput"
     />
     <Button

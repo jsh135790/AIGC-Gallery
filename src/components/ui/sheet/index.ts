@@ -16,7 +16,7 @@ export { default as SheetTrigger } from "./SheetTrigger.vue"
  * outline(offset 3px,画在盒子外侧),已在 index.css 里对 tabindex="-1" 容器关掉。
  */
 export const sheetVariants = cva(
-  "fixed z-50 glass-surface transition ease-in-out data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:duration-200 data-[state=open]:duration-300",
+  "fixed z-50 bg-background transition ease-in-out data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:duration-200 data-[state=open]:duration-300",
   {
     variants: {
       side: {

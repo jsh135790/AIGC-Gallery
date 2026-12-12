@@ -53,7 +53,7 @@ provide(SIDEBAR_NAVIGATE, closeSidebarOnMobile)
     <Transition name="slide-left">
       <aside
         v-if="sidebarOpen"
-        class="glass-sidebar w-60 shrink-0 border-r md:relative fixed top-[var(--header-height)] md:top-0 bottom-0 left-0 z-40"
+        class="w-60 shrink-0 border-r bg-sidebar md:relative fixed top-[var(--header-height)] md:top-0 bottom-0 left-0 z-40"
       >
         <slot name="sidebar" />
       </aside>
@@ -63,7 +63,7 @@ provide(SIDEBAR_NAVIGATE, closeSidebarOnMobile)
     <Transition name="fade">
       <div
         v-if="sidebarOpen && isMobile"
-        class="fixed inset-0 z-30 bg-background/80 md:hidden"
+        class="fixed inset-0 z-30 bg-black/40 md:hidden"
         @click="sidebarOpen = false"
       />
     </Transition>
@@ -84,7 +84,7 @@ provide(SIDEBAR_NAVIGATE, closeSidebarOnMobile)
             <PanelLeftClose v-else class="h-4 w-4" />
           </Button>
 
-          <h2 v-if="title" class="micro shrink-0 text-foreground">
+          <h2 v-if="title" class="shrink-0 text-sm font-semibold text-foreground">
             {{ title }}
           </h2>
 
@@ -103,7 +103,7 @@ provide(SIDEBAR_NAVIGATE, closeSidebarOnMobile)
         <slot name="toolbar-extra" />
       </div>
 
-      <!-- Content。坐标纸不再铺整片背景,只留在卡片占位与虚线空态这类「空位」里 -->
+      <!-- Content -->
       <div class="flex-1 overflow-y-auto" :class="padded ? 'p-4 md:p-6' : ''">
         <slot />
       </div>

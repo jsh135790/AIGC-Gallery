@@ -186,7 +186,7 @@ onUnmounted(() => {
   <DialogRoot :open="open" @update:open="handleOpenChange">
     <DialogPortal>
       <DialogOverlay
-        class="glass-blur fixed inset-0 z-[100] bg-black/80"
+        class="fixed inset-0 z-[100] bg-black/90"
       />
       <DialogContent
         class="fixed inset-0 z-[101] flex items-center justify-center overflow-hidden outline-none"

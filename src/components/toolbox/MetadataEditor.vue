@@ -518,7 +518,7 @@ async function handleWriteBack() {
     <Teleport defer :to="statusTarget">
       <span class="text-xs whitespace-nowrap text-muted-foreground">{{ sourceText }}</span>
       <span v-if="isDirty" class="flex items-center gap-1.5 text-primary">
-        <span class="pulse-amber h-1.5 w-1.5 rounded-full bg-primary" />
+        <span class="h-1.5 w-1.5 rounded-full bg-primary" aria-hidden="true" />
         <span class="readout text-xs whitespace-nowrap">
           {{ t('metadata.editor.dirtyCount', { count: String(changedFields.length) }) }}
         </span>
@@ -650,7 +650,7 @@ async function handleWriteBack() {
           <div class="flex flex-wrap items-center gap-2">
             <Users class="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
             <SectionLabel>{{ t('metadata.characterPrompts') }}</SectionLabel>
-            <span class="hair micro ml-auto rounded-sm px-1.5 py-0.5 text-muted-foreground">
+            <span class="border micro ml-auto rounded-sm px-1.5 py-0.5 text-muted-foreground">
               {{ t('metadata.characterCount', { count: String(characters.length) }) }}
             </span>
           </div>

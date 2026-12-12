@@ -63,13 +63,13 @@ const aspectStyle = computed(() => {
   <div
     class="group relative overflow-hidden rounded-lg border bg-card transition-colors cursor-pointer"
     :class="selected
-      ? 'hair-amber'
-      : 'hover:border-primary/28'"
+      ? 'border-primary ring-2 ring-primary'
+      : 'hover:border-foreground/25'"
     @click="emit('click', image)"
   >
     <!-- Thumbnail -->
     <div
-      class="grid-paper relative overflow-hidden bg-muted"
+      class="relative overflow-hidden bg-muted"
       :class="aspectStyle ? '' : 'aspect-square'"
       :style="aspectStyle"
     >
@@ -82,7 +82,7 @@ const aspectStyle = computed(() => {
         loading="lazy"
       />
       <div v-else class="flex h-full items-center justify-center">
-        <div class="h-6 w-6 animate-spin rounded-full border-2 border-[var(--hair-soft)] border-t-primary" />
+        <div class="h-6 w-6 animate-spin rounded-full border-2 border-input border-t-primary" />
       </div>
 
       <!-- Hover overlay with info -->
@@ -90,20 +90,20 @@ const aspectStyle = computed(() => {
 
       <PrivacyVeil v-if="masked" @reveal="privacy.reveal(revealKey)" />
 
-      <!-- Source chip — neutral mono, single-accent discipline -->
+      <!-- 来源胶囊:中性实底,颜色留给图片 -->
       <div class="absolute top-2 left-2 flex gap-1">
-        <span class="rounded-sm border bg-background/85 text-foreground backdrop-blur-sm px-1.5 py-0 font-mono text-2xs uppercase">
+        <span class="rounded-full bg-background/90 px-2 py-px text-2xs font-medium text-foreground backdrop-blur-sm">
           {{ sourceLabel[image.source] || '?' }}
         </span>
         <span
           v-if="showNsfwChip"
-          class="rounded-sm border bg-background/85 text-foreground backdrop-blur-sm px-1.5 py-0 font-mono text-2xs uppercase"
+          class="rounded-full bg-background/90 px-2 py-px text-2xs font-medium text-foreground backdrop-blur-sm"
         >
           NSFW
         </span>
       </div>
 
-      <!-- Selected check (amber) -->
+      <!-- Selected check -->
       <div
         v-if="selected"
         class="absolute top-2 right-2 flex h-5 w-5 items-center justify-center rounded-full bg-primary text-primary-foreground"

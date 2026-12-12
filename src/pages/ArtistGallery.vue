@@ -137,7 +137,7 @@ function copyPrompt(_prompt: string) {
         variant="outline"
         size="sm"
         class="gap-1.5 h-8 cursor-pointer"
-        :class="store.showFavoritesOnly && 'hair-amber bg-primary/10 text-primary'"
+        :class="store.showFavoritesOnly && 'border-primary bg-primary/10 text-primary hover:bg-primary/15 hover:text-primary'"
         :aria-label="t('common.favorites')"
         @click="store.showFavoritesOnly = !store.showFavoritesOnly"
       >

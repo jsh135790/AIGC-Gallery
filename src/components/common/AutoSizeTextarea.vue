@@ -35,7 +35,7 @@ defineOptions({ inheritAttrs: false })
       ref="field"
       :value="value"
       rows="1"
-      class="readout block w-full min-w-0 resize-none overflow-y-auto rounded-sm border border-transparent bg-transparent px-1 py-1 font-mono text-xs leading-5 [max-height:calc(8lh+0.5rem+2px)] [overflow-wrap:anywhere] transition-colors hover:border-primary/70 focus:border-primary/70 disabled:opacity-45"
+      class="readout block w-full min-w-0 resize-none overflow-y-auto rounded-md border border-transparent bg-transparent px-1 py-1 font-mono text-xs leading-5 [max-height:calc(8lh+0.5rem+2px)] [overflow-wrap:anywhere] transition-colors hover:border-input focus:border-ring disabled:opacity-45"
       @input="resize"
     />
   </div>
