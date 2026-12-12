@@ -180,7 +180,7 @@ async function confirmDelete() {
           <DialogTitle>
             {{ editingPageId != null ? t('artistPage.editPage') : t('artistPage.newPage') }}
           </DialogTitle>
-          <DialogDescription>{{ t('artistPage.dialogDescription') }}</DialogDescription>
+          <DialogDescription class="sr-only">{{ t('artistPage.dialogDescription') }}</DialogDescription>
         </DialogHeader>
         <div class="space-y-4 py-2">
           <Input

@@ -234,7 +234,7 @@ function onOpenChange(v: boolean) {
     @update:open="onOpenChange"
   >
     <div class="p-6 space-y-5">
-      <p class="text-sm text-muted-foreground -mt-1">
+      <p class="sr-only">
         {{ editArtist ? t('artist.editDescription') : t('artist.formDescription') }}
       </p>
 

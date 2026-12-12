@@ -190,7 +190,6 @@ async function handleInspectFromLibrary(imageId: number) {
           :sublabel="t('inspector.dropSublabel')"
           @files="handleFiles"
         />
-        <p class="text-xs leading-relaxed text-muted-foreground">{{ t('inspector.intro') }}</p>
       </div>
     </div>
 
@@ -353,7 +352,6 @@ async function handleInspectFromLibrary(imageId: number) {
               <div v-if="unconsumedKeys.length" class="flex flex-col gap-1">
                 <SectionLabel>{{ t('inspector.unconsumedKeys') }} · {{ unconsumedKeys.length }}</SectionLabel>
                 <p class="text-2xs leading-relaxed break-all text-dim">{{ unconsumedKeys.join(', ') }}</p>
-                <p class="micro leading-relaxed">{{ t('inspector.unconsumedExplain') }}</p>
               </div>
 
               <p v-if="session.metadata.stealth" class="micro leading-relaxed text-warning">

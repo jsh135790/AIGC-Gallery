@@ -75,7 +75,7 @@ onMounted(() => { refreshHistory(); void refresh() })
         <div v-if="percentage !== null" class="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-muted" role="meter" :aria-valuenow="percentage" :aria-valuemin="0" :aria-valuemax="100" :aria-label="t('storage.usage')">
           <div class="h-full rounded-full bg-primary" :style="{ width: `${percentage}%` }" />
         </div>
-        <p class="mt-1.5 text-xs text-muted-foreground">{{ t(status.estimateFailed ? 'storage.estimateFailed' : 'storage.estimateNote') }}</p>
+        <p v-if="status.estimateFailed" class="mt-1.5 text-xs text-muted-foreground">{{ t('storage.estimateFailed') }}</p>
       </div>
       <div class="border-t pt-3 text-xs">
         <span class="flex items-center gap-1.5 text-muted-foreground"><HardDrive class="h-3.5 w-3.5" />{{ t('storage.source') }}</span>
@@ -84,10 +84,7 @@ onMounted(() => { refreshHistory(); void refresh() })
     </section>
 
     <section class="space-y-3">
-      <div>
-        <h3 class="flex items-center gap-2 font-medium"><Archive class="h-4 w-4 text-primary" />{{ t('storage.snapshot') }}</h3>
-        <p class="mt-1.5 text-xs leading-relaxed text-muted-foreground">{{ t('storage.snapshotNote') }}</p>
-      </div>
+      <h3 class="flex items-center gap-2 font-medium"><Archive class="h-4 w-4 text-muted-foreground" />{{ t('storage.snapshot') }}</h3>
       <div class="flex flex-wrap gap-2">
         <Button :disabled="busy || restored || capability !== 'available'" class="gap-2" @click="createBackup">
           <ArrowDownToLine class="h-4 w-4" />{{ t('storage.create') }}
@@ -98,9 +95,8 @@ onMounted(() => { refreshHistory(); void refresh() })
       </div>
       <p v-if="capability !== 'available'" class="text-xs leading-relaxed text-muted-foreground">{{ t(`storage.capability.${capability}`) }}</p>
       <p class="text-xs text-muted-foreground">{{ t('storage.emptyOnly') }}</p>
-      <div class="border-t pt-3 text-xs space-y-1">
+      <div class="border-t pt-3 text-xs">
         <p>{{ t('storage.lastBackup') }} <span class="font-mono">{{ lastBackup ? new Date(lastBackup.createdAt).toLocaleString() : t('storage.never') }}</span></p>
-        <p class="text-muted-foreground">{{ t('storage.historyNote') }}</p>
       </div>
     </section>
 

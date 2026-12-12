@@ -163,12 +163,9 @@ async function runBackfill() {
 
 <template>
   <div class="flex flex-col gap-4">
-    <!-- 操作区:一行按钮 + 进度,说明一行 -->
+    <!-- 操作区:一行按钮 + 进度 -->
     <section class="panel flex flex-col gap-3 rounded-lg p-4">
-      <div class="flex flex-col gap-1">
-        <SectionLabel>{{ t('inspector.scanTitle') }}</SectionLabel>
-        <p class="text-xs leading-relaxed text-muted-foreground">{{ t('inspector.scanHint') }}</p>
-      </div>
+      <SectionLabel>{{ t('inspector.scanTitle') }}</SectionLabel>
 
       <div class="flex flex-wrap items-center gap-x-3 gap-y-2">
         <Button size="sm" class="h-8 gap-2 text-xs" :disabled="busy || !store.images.length" @click="runScan">

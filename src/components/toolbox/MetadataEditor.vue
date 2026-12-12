@@ -692,7 +692,6 @@ async function handleWriteBack() {
         :sublabel="t('metadata.editor.uploadSublabel')"
         @files="files => loadFile(files[0])"
       />
-      <p class="text-xs leading-relaxed text-muted-foreground">{{ t('metadata.editor.intro') }}</p>
     </div>
   </div>
 
