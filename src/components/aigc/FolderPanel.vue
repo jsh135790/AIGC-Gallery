@@ -131,7 +131,7 @@ function getFolderName(item: FolderNavItem): string {
                 <DropdownMenuTrigger as-child>
                   <button
                     type="button"
-                    class="flex h-5 w-5 cursor-pointer items-center justify-center rounded hover:bg-accent transition-colors"
+                    class="flex h-5 w-5 cursor-pointer items-center justify-center rounded-full text-dim transition-colors hover:bg-accent hover:text-foreground"
                     :aria-label="t('common.more')"
                   >
                     <MoreHorizontal class="h-3.5 w-3.5" />

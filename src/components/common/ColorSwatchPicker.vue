@@ -5,7 +5,7 @@ import { onClickOutside } from '@vueuse/core'
 /*
  * 全站唯一的色卡选择:主题色、图片分类色、画师分组色都用它。
  *
- * 收起时圆点从右向左叠放,只露一小条;点任意一颗(或键盘回车)展开,
+ * 收起时圆点从右向左按原顺序叠放,只露一小条,选中的那颗只加描边、不抬层;点任意一颗(或键盘回车)展开,
  * 圆点用 transform 从叠放位置向左扇开,背后一条浮层胶囊同步拉宽。
  * 根元素只占收起时的宽度,展开部分绝对定位向左溢出、盖住左侧标签,
  * 所以所在行不会因为展开而换行或抖动。
@@ -99,7 +99,7 @@ function onSwatch(value: T) {
       :key="option.label"
       :ref="el => { swatchEls[i] = el as HTMLButtonElement | null }"
       type="button"
-      class="absolute top-0 right-0 rounded-full transition-[transform,scale] duration-300 ease-[var(--ease-out-expo)]"
+      class="absolute top-0 right-0 rounded-full transition-[translate,scale] duration-300 ease-[var(--ease-out-expo)]"
       :class="[
         i === selectedIndex
           ? 'shadow-[0_0_0_2px_hsl(var(--popover)),0_0_0_3.5px_hsl(var(--foreground))]'
@@ -110,10 +110,15 @@ function onSwatch(value: T) {
         width: `${SIZE}px`,
         height: `${SIZE}px`,
         backgroundColor: option.color,
-        transform: `translateX(-${offset(i)}px)`,
+        /*
+         * 位移必须走独立的 translate 属性,不能写进 transform:浏览器按 translate → scale → transform
+         * 的顺序合成,transform 里的位移会被 hover 的 scale 一起放大,越靠左的圆点悬停时甩得越远。
+         */
+        translate: `-${offset(i)}px 0`,
         // 错峰只给位移;第二项是 scale,悬停放大不该等错峰
         transitionDelay: `${(count - 1 - i) * 15}ms, 0ms`,
-        zIndex: i === selectedIndex ? count + 1 : i,
+        // 选中的不单独抬到最上层,按原顺序叠放,只靠描边区分
+        zIndex: i,
       }"
       :role="open ? 'radio' : undefined"
       :aria-checked="open ? i === selectedIndex : undefined"

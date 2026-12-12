@@ -64,10 +64,10 @@ function handleClick() {
       :class="active ? 'text-primary' : 'text-dim'"
     >{{ count }}</span>
 
-    <!-- 尾部操作(⋯ 菜单等,悬停显现) -->
+    <!-- 尾部操作(⋯ 菜单等),常驻显示;用户要求不靠悬停才出现 -->
     <span
       v-if="$slots.trailing"
-      class="shrink-0 opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100"
+      class="shrink-0"
       @click.stop
     >
       <slot name="trailing" />
