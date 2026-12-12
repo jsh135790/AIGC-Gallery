@@ -308,7 +308,7 @@ const hasResults = computed(() => items.value.some(item => item.result))
           v-if="isDragOver"
           class="pointer-events-none absolute inset-1 z-10 flex items-center justify-center rounded-md border-2 border-dashed border-primary bg-primary/10"
         >
-          <span class="panel rounded-md px-3 py-1.5 text-xs text-primary">{{ t('dropzone.dropToAdd') }}</span>
+          <span class="panel rounded-full px-3.5 py-1.5 text-xs font-medium text-foreground">{{ t('dropzone.dropToAdd') }}</span>
         </div>
       </section>
 

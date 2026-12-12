@@ -279,8 +279,12 @@
     color: hsl(var(--muted-foreground));
   }
 
-  /* 数值读出:等宽数字 + 斜杠零 */
+  /*
+   * 数据读出(尺寸、字节数、计数、版本号、种子):等宽 + 斜杠零。
+   * 正文已改回无衬线,原先靠继承等宽对齐的读数一律挂这个类。
+   */
   .readout {
+    font-family: var(--font-mono);
     font-variant-numeric: tabular-nums slashed-zero;
   }
 }

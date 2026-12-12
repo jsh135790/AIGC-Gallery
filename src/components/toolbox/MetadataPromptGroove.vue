@@ -113,7 +113,7 @@ onUnmounted(() => {
 
     <textarea
       ref="field"
-      class="border w-full min-w-0 resize-none [overflow-wrap:anywhere] rounded-md bg-background px-3 py-2.5 font-mono leading-[1.7] transition-colors placeholder:text-dim hover:border-primary/28 disabled:cursor-not-allowed disabled:opacity-45"
+      class="border w-full min-w-0 resize-none [overflow-wrap:anywhere] rounded-xl bg-background px-3 py-2.5 font-mono leading-[1.7] transition-colors placeholder:text-dim hover:border-foreground/25 disabled:cursor-not-allowed disabled:opacity-45"
       :class="[
         dense ? 'max-h-[24vh] text-xs' : 'max-h-[34vh] text-[12.5px]',
         negative ? 'text-muted-foreground' : '',

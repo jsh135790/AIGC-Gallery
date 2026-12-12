@@ -225,8 +225,8 @@ async function runBackfill() {
             v-for="{ kind, count } in issueCounts"
             :key="kind"
             type="button"
-            class="border flex h-7 items-center gap-1.5 rounded-md px-2.5 text-xs transition-colors"
-            :class="filter === kind ? 'bg-accent text-foreground' : 'text-muted-foreground hover:bg-accent hover:text-foreground'"
+            class="border flex h-7 items-center gap-1.5 rounded-full px-3 text-xs transition-colors"
+            :class="filter === kind ? 'border-primary bg-primary/10 font-medium text-primary' : 'text-muted-foreground hover:bg-muted hover:text-foreground'"
             :aria-pressed="filter === kind"
             @click="toggleFilter(kind)"
           >

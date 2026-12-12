@@ -45,10 +45,10 @@ watch(() => props.image, () => { showMore.value = false })
 
 <template>
   <div class="min-w-0 space-y-4 text-sm [overflow-wrap:anywhere]">
-    <!-- Source chip — neutral mono, single-accent discipline -->
+    <!-- 来源胶囊:中性 soft-cloud 底 -->
     <div class="flex items-center gap-2">
       <span class="text-muted-foreground">{{ t('metadata.source') }}</span>
-      <span class="border rounded-sm px-1.5 py-0.5 font-mono text-2xs uppercase tracking-wide text-muted-foreground">
+      <span class="rounded-full bg-muted px-2.5 py-0.5 text-xs font-medium text-foreground">
         {{ image.source === 'sd' ? 'Stable Diffusion' : image.source === 'nai' ? 'NovelAI' : image.source === 'comfyui' ? 'ComfyUI' : t('metadata.unknownSource') }}
       </span>
     </div>
@@ -67,7 +67,7 @@ watch(() => props.image, () => { showMore.value = false })
           <Copy v-else class="h-3 w-3" />
         </Button>
       </div>
-      <div class="border bg-background rounded-lg p-3 text-xs leading-relaxed max-h-32 overflow-y-auto font-mono">
+      <div class="border bg-background rounded-xl p-3 text-xs leading-relaxed max-h-32 overflow-y-auto font-mono">
         <span class="block" :class="masked && 'privacy-mask-text'">{{ image.prompt }}</span>
       </div>
     </div>
@@ -86,7 +86,7 @@ watch(() => props.image, () => { showMore.value = false })
           <Copy v-else class="h-3 w-3" />
         </Button>
       </div>
-      <div class="border bg-background rounded-lg p-3 text-xs leading-relaxed max-h-24 overflow-y-auto font-mono text-muted-foreground">
+      <div class="border bg-background rounded-xl p-3 text-xs leading-relaxed max-h-24 overflow-y-auto font-mono text-muted-foreground">
         <span class="block" :class="masked && 'privacy-mask-text'">{{ image.negativePrompt }}</span>
       </div>
     </div>
@@ -240,7 +240,7 @@ watch(() => props.image, () => { showMore.value = false })
       <div class="grid min-w-0 grid-cols-2 gap-2 text-xs">
         <div class="min-w-0">
           <span class="text-muted-foreground">{{ t('metadata.filename') }}</span>
-          <p class="font-medium [overflow-wrap:anywhere]">{{ image.filename }}</p>
+          <p class="font-mono font-medium [overflow-wrap:anywhere]">{{ image.filename }}</p>
         </div>
         <div>
           <span class="text-muted-foreground">{{ t('metadata.addedTime') }}</span>

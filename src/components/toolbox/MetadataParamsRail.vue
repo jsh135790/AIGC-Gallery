@@ -98,7 +98,7 @@ const prettyRaw = computed(() => prettify(props.rawText))
       <p v-if="!knownRows.length" class="micro mt-2">{{ t('metadata.editor.noParams') }}</p>
       <div v-else class="mt-1.5">
         <div v-for="row in knownRows" :key="row.key" class="min-w-0 space-y-1 border-b py-2">
-          <span class="block min-w-0 text-xs leading-relaxed [overflow-wrap:anywhere] text-muted-foreground" :class="changedKeys.has(row.key) ? 'text-primary' : ''">{{ row.label }}</span>
+          <span class="flex min-w-0 items-center gap-1.5 text-xs leading-relaxed [overflow-wrap:anywhere]" :class="changedKeys.has(row.key) ? 'font-medium text-foreground' : 'text-muted-foreground'"><span v-if="changedKeys.has(row.key)" class="h-1.5 w-1.5 shrink-0 rounded-full bg-primary" aria-hidden="true" />{{ row.label }}</span>
           <AutoSizeTextarea
             :value="draftFor(row)"
             :disabled="disabled || row.locked"
@@ -129,7 +129,7 @@ const prettyRaw = computed(() => prettify(props.rawText))
       <div v-if="folds.extra" class="mt-0.5">
         <p class="mb-1.5 text-2xs leading-relaxed text-dim">{{ t('metadata.editor.extraFieldsHint') }}</p>
         <div v-for="row in extraRows" :key="row.key" class="min-w-0 space-y-1 border-b py-2">
-          <span class="block min-w-0 text-xs leading-relaxed [overflow-wrap:anywhere] text-muted-foreground" :class="changedKeys.has(row.key) ? 'text-primary' : ''">{{ row.label }}</span>
+          <span class="flex min-w-0 items-center gap-1.5 text-xs leading-relaxed [overflow-wrap:anywhere]" :class="changedKeys.has(row.key) ? 'font-medium text-foreground' : 'text-muted-foreground'"><span v-if="changedKeys.has(row.key)" class="h-1.5 w-1.5 shrink-0 rounded-full bg-primary" aria-hidden="true" />{{ row.label }}</span>
           <AutoSizeTextarea
             :value="draftFor(row)"
             :disabled="disabled || row.locked"
@@ -182,7 +182,7 @@ const prettyRaw = computed(() => prettify(props.rawText))
           :key="`${row.label}-${i}`"
           class="flex items-center gap-2 border-b py-1 text-xs"
         >
-          <span class="min-w-0 flex-1 [overflow-wrap:anywhere] text-primary" :title="row.label">{{ row.label }}</span>
+          <span class="min-w-0 flex-1 [overflow-wrap:anywhere] text-foreground" :title="row.label">{{ row.label }}</span>
           <span class="readout text-2xs text-dim">{{ row.delta }}</span>
           <Button
             variant="ghost"

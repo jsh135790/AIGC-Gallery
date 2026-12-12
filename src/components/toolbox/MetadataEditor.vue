@@ -591,7 +591,7 @@ async function handleWriteBack() {
       v-if="isDragOver"
       class="pointer-events-none absolute inset-2 z-20 flex items-center justify-center rounded-lg border-2 border-dashed border-primary bg-primary/10"
     >
-      <span class="panel rounded-md px-3 py-1.5 text-xs text-primary">{{ t('dropzone.dropToReplace') }}</span>
+      <span class="panel rounded-full px-3.5 py-1.5 text-xs font-medium text-foreground">{{ t('dropzone.dropToReplace') }}</span>
     </div>
 
     <!-- 三栏。lg 以下塌成单栏,整片一起滚 -->
@@ -650,7 +650,7 @@ async function handleWriteBack() {
           <div class="flex flex-wrap items-center gap-2">
             <Users class="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
             <SectionLabel>{{ t('metadata.characterPrompts') }}</SectionLabel>
-            <span class="border micro ml-auto rounded-sm px-1.5 py-0.5 text-muted-foreground">
+            <span class="border micro ml-auto rounded-full px-2 py-0.5 text-muted-foreground">
               {{ t('metadata.characterCount', { count: String(characters.length) }) }}
             </span>
           </div>

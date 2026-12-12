@@ -61,7 +61,7 @@ function isUnconsumed(keyword: string) {
             :title="t('inspector.unconsumedHint')"
           >{{ t('inspector.unconsumed') }}</span>
 
-          <span class="micro shrink-0">{{ row.entryType }}</span>
+          <span class="shrink-0 font-mono text-2xs text-muted-foreground">{{ row.entryType }}</span>
           <span class="readout shrink-0 text-2xs text-dim">{{ formatBytes(row.byteLength) }}</span>
           <span class="readout shrink-0 text-2xs text-dim">{{ t('common.charCount', { count: row.charLength }) }}</span>
           <span class="micro shrink-0" :class="ENTRY_STATUS_META[row.status].tone">

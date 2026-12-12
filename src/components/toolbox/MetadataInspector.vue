@@ -373,7 +373,7 @@ async function handleInspectFromLibrary(imageId: number) {
         v-if="isDragOver"
         class="pointer-events-none absolute inset-2 z-20 flex items-center justify-center rounded-lg border-2 border-dashed border-primary bg-primary/10"
       >
-        <span class="panel rounded-md px-3 py-1.5 text-xs text-primary">{{ t('dropzone.dropToReplace') }}</span>
+        <span class="panel rounded-full px-3.5 py-1.5 text-xs font-medium text-foreground">{{ t('dropzone.dropToReplace') }}</span>
       </div>
 
       <ImageLightbox
