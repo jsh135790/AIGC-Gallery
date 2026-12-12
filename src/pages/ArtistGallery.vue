@@ -184,7 +184,7 @@ function copyPrompt(_prompt: string) {
     </template>
 
     <!-- Results count -->
-    <p class="mb-4 font-mono text-2xs text-muted-foreground">
+    <p class="mb-4 text-xs text-muted-foreground">
       {{ t('artist.totalCount', { count: String(store.filteredArtists.length) }) }}
       <span v-if="currentPageLabel"> · {{ currentPageLabel }}</span>
       <span v-if="store.searchQuery">{{ t('artist.searchResult', { query: store.searchQuery }) }}</span>
