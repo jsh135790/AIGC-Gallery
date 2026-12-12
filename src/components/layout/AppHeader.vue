@@ -28,6 +28,8 @@ import StorageBackupPanel from '@/components/storage/StorageBackupPanel.vue'
 import { useBackup } from '@/composables/useBackup'
 import { useUpdateCheck } from '@/composables/useUpdateCheck'
 import { usePrivacyMode } from '@/composables/usePrivacyMode'
+import ColorSwatchPicker from '@/components/common/ColorSwatchPicker.vue'
+import SegmentedControl from '@/components/common/SegmentedControl.vue'
 
 const route = useRoute()
 const router = useRouter()
@@ -94,14 +96,13 @@ function openAbout() {
 }
 
 // 主题色预设:墨色(null)的色点取前景色,浅色下黑、深色下近白;选色后 --primary 被覆盖,它不跟着变
-const accentPresets = ACCENT_PRESETS.map(p => ({
-  ...p,
-  swatch: p.hex ?? 'hsl(var(--foreground))',
-}))
+const accentOptions = computed(() => ACCENT_PRESETS.map(p => ({
+  value: p.hex,
+  color: p.hex ?? 'hsl(var(--foreground))',
+  label: t(`accent.${p.name}`),
+})))
 
-function isActiveAccent(hex: string | null) {
-  return (accentColor.value ?? null) === (hex ?? null)
-}
+const privacyOptions = computed(() => privacyLevels.map(o => ({ value: o.value, label: t(o.label) })))
 </script>
 
 <template>
@@ -119,20 +120,33 @@ function isActiveAccent(hex: string | null) {
         <span class="hidden text-[17px] font-semibold tracking-[-0.01em] sm:inline-block">AIGC Gallery</span>
       </button>
 
-      <!-- Navigation:活动项 = 主题色 10% 胶囊(与侧栏活动项同一规则) -->
+      <!--
+        Navigation:活动项 = 主题色 10% 胶囊(与侧栏活动项同一规则)。
+        未选中的只露图标,悬停 / 键盘聚焦时文字展开;当前页常显。
+        文字宽度用 grid 0fr → 1fr 过渡,不用 max-width 猜一个上限。
+      -->
       <nav class="flex h-full items-center gap-1">
         <button
           v-for="item in navItems"
           :key="item.path"
-          class="flex h-8 items-center gap-2 rounded-full px-3 text-sm font-medium transition-colors"
+          class="group/nav flex h-8 items-center rounded-full px-2.5 text-sm font-medium transition-colors"
           :class="route.path === item.path
             ? 'bg-primary/10 text-primary'
             : 'text-muted-foreground hover:bg-muted hover:text-foreground'"
           :aria-current="route.path === item.path ? 'page' : undefined"
+          :aria-label="item.label"
           @click="router.push(item.path)"
         >
-          <component :is="item.icon" class="h-4 w-4" />
-          <span class="hidden sm:inline">{{ item.label }}</span>
+          <component :is="item.icon" class="h-4 w-4 shrink-0" />
+          <span
+            class="hidden transition-[grid-template-columns,opacity,margin] duration-300 ease-[var(--ease-out-expo)] sm:grid"
+            :class="route.path === item.path
+              ? 'ml-2 grid-cols-[1fr] opacity-100'
+              : 'ml-0 grid-cols-[0fr] opacity-0 group-hover/nav:ml-2 group-hover/nav:grid-cols-[1fr] group-hover/nav:opacity-100 group-focus-visible/nav:ml-2 group-focus-visible/nav:grid-cols-[1fr] group-focus-visible/nav:opacity-100'"
+            aria-hidden="true"
+          >
+            <span class="min-w-0 overflow-hidden whitespace-nowrap">{{ item.label }}</span>
+          </span>
         </button>
       </nav>
 
@@ -236,25 +250,18 @@ function isActiveAccent(hex: string | null) {
               <Switch :model-value="checkUpdates" class="pointer-events-none" tabindex="-1" />
             </button>
 
-            <!-- Accent color -->
-            <div class="rounded-lg px-3 py-2.5">
-              <div class="flex items-center gap-2 mb-2.5">
+            <!-- Accent color:色卡叠放在右侧,点开向左扇开 -->
+            <div class="flex items-center justify-between gap-3 rounded-lg px-3 py-2.5 text-xs sm:text-sm">
+              <div class="flex items-center gap-2">
                 <Palette class="h-3.5 w-3.5 sm:h-4 sm:w-4 text-muted-foreground shrink-0" />
-                <span class="text-xs sm:text-sm">{{ t('settings.accentColor') }}</span>
+                <span>{{ t('settings.accentColor') }}</span>
               </div>
-              <div class="flex flex-wrap gap-2 pl-6">
-                <button
-                  v-for="preset in accentPresets"
-                  :key="preset.name"
-                  type="button"
-                  class="h-6 w-6 rounded-full transition-transform hover:scale-110"
-                  :class="isActiveAccent(preset.hex) ? 'ring-2 ring-primary ring-offset-2 ring-offset-background scale-110' : ''"
-                  :style="{ backgroundColor: preset.swatch }"
-                  :aria-label="preset.name"
-                  :aria-pressed="isActiveAccent(preset.hex)"
-                  @click="setAccent(preset.hex)"
-                />
-              </div>
+              <ColorSwatchPicker
+                :model-value="accentColor"
+                :options="accentOptions"
+                :aria-label="t('settings.accentColor')"
+                @update:model-value="setAccent"
+              />
             </div>
           </div>
 
@@ -262,24 +269,12 @@ function isActiveAccent(hex: string | null) {
           <div class="space-y-1.5">
             <SectionLabel class="px-1">{{ t('settings.privacy') }}</SectionLabel>
             <!-- 三档与顶栏盾牌共用一份状态:选「全部」= 按盾牌,盾牌再点回到前一档 -->
-            <div class="rounded-lg px-3 py-2.5">
-              <div class="flex items-center gap-2 mb-2.5">
+            <div class="flex items-center justify-between gap-3 rounded-lg px-3 py-2 text-xs sm:text-sm">
+              <div class="flex items-center gap-2">
                 <EyeOff class="h-3.5 w-3.5 sm:h-4 sm:w-4 text-muted-foreground shrink-0" />
-                <span class="text-xs sm:text-sm">{{ t('settings.privacyLevel') }}</span>
+                <span>{{ t('settings.privacyLevel') }}</span>
               </div>
-              <div class="ml-6 grid grid-cols-3 rounded-full bg-muted p-0.5" role="group" :aria-label="t('settings.privacyLevel')">
-                <button
-                  v-for="option in privacyLevels"
-                  :key="option.value"
-                  type="button"
-                  class="h-7 rounded-full px-2 text-xs transition-colors"
-                  :class="privacyLevel === option.value ? 'bg-thumb font-medium text-foreground shadow-thumb' : 'text-muted-foreground hover:text-foreground'"
-                  :aria-pressed="privacyLevel === option.value"
-                  @click="privacyLevel = option.value"
-                >
-                  {{ t(option.label) }}
-                </button>
-              </div>
+              <SegmentedControl v-model="privacyLevel" :options="privacyOptions" :aria-label="t('settings.privacyLevel')" />
             </div>
             <button
               class="flex w-full items-center justify-between rounded-lg px-3 py-2.5 text-xs sm:text-sm transition-colors hover:bg-accent"

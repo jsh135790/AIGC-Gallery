@@ -384,9 +384,6 @@ const currentFolderLabel = computed(() => {
         <div class="mt-3 flex justify-center">
           <UploadNsfwToggle />
         </div>
-        <p class="mt-4 text-center text-sm text-muted-foreground">
-          {{ t('aigc.uploadHint') }}
-        </p>
       </div>
 
       <!-- No results -->

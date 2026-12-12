@@ -117,7 +117,7 @@ const prettyRaw = computed(() => prettify(props.rawText))
     <div v-if="extraRows.length" class="flex flex-col">
       <button
         type="button"
-        class="micro flex w-full items-center gap-1.5 rounded-sm px-1 py-1.5 text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+        class="micro flex w-full items-center gap-1.5 rounded-md px-1.5 py-1.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
         :aria-expanded="folds.extra"
         @click="toggle('extra')"
       >
@@ -126,7 +126,7 @@ const prettyRaw = computed(() => prettify(props.rawText))
         <ChevronRight v-else class="ml-auto h-3.5 w-3.5" />
       </button>
 
-      <div v-if="folds.extra" class="mt-0.5">
+      <div v-if="folds.extra" class="mt-1">
         <p class="mb-1.5 text-2xs leading-relaxed text-dim">{{ t('metadata.editor.extraFieldsHint') }}</p>
         <div v-for="row in extraRows" :key="row.key" class="min-w-0 space-y-1 border-b py-2">
           <span class="flex min-w-0 items-center gap-1.5 text-xs leading-relaxed [overflow-wrap:anywhere]" :class="changedKeys.has(row.key) ? 'font-medium text-foreground' : 'text-muted-foreground'"><span v-if="changedKeys.has(row.key)" class="h-1.5 w-1.5 shrink-0 rounded-full bg-primary" aria-hidden="true" />{{ row.label }}</span>
@@ -148,7 +148,7 @@ const prettyRaw = computed(() => prettify(props.rawText))
     <div class="flex flex-col">
       <button
         type="button"
-        class="micro flex w-full items-center gap-1.5 rounded-sm px-1 py-1.5 text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+        class="micro flex w-full items-center gap-1.5 rounded-md px-1.5 py-1.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
         :aria-expanded="folds.raw"
         @click="toggle('raw')"
       >
@@ -166,7 +166,7 @@ const prettyRaw = computed(() => prettify(props.rawText))
     <div class="flex flex-col">
       <button
         type="button"
-        class="micro flex w-full items-center gap-1.5 rounded-sm px-1 py-1.5 text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+        class="micro flex w-full items-center gap-1.5 rounded-md px-1.5 py-1.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
         :aria-expanded="folds.diff"
         @click="toggle('diff')"
       >
@@ -175,7 +175,7 @@ const prettyRaw = computed(() => prettify(props.rawText))
         <ChevronRight v-else class="ml-auto h-3.5 w-3.5" />
       </button>
 
-      <div v-if="folds.diff" class="mt-0.5">
+      <div v-if="folds.diff" class="mt-1">
         <p v-if="!diffRows.length" class="micro py-1.5">{{ t('metadata.editor.diffClean') }}</p>
         <div
           v-for="(row, i) in diffRows"

@@ -295,7 +295,7 @@ async function handleInspectFromLibrary(imageId: number) {
                 </button>
                 <pre
                   v-if="showRaw"
-                  class="border max-h-72 overflow-auto rounded-md bg-background px-2.5 py-2 font-mono text-2xs leading-relaxed break-all whitespace-pre-wrap text-muted-foreground"
+                  class="mt-1 border max-h-72 overflow-auto rounded-md bg-background px-2.5 py-2 font-mono text-2xs leading-relaxed break-all whitespace-pre-wrap text-muted-foreground"
                 >{{ rawText }}</pre>
               </div>
             </section>

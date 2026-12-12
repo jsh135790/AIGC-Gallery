@@ -240,14 +240,14 @@ function onOpenChange(v: boolean) {
 
       <!-- Name -->
       <div class="space-y-2">
-        <label class="text-sm font-medium">{{ t('artist.name') }} <span class="text-destructive">*</span></label>
+        <label class="block text-sm font-medium">{{ t('artist.name') }} <span class="text-destructive">*</span></label>
         <Input v-model="form.name" placeholder="wlop" />
       </div>
 
       <!-- Prompt -->
       <div class="space-y-2">
         <div class="flex items-center justify-between gap-2">
-          <label class="text-sm font-medium">{{ t('artist.prompt') }} <span class="text-destructive">*</span></label>
+          <label class="block text-sm font-medium">{{ t('artist.prompt') }} <span class="text-destructive">*</span></label>
           <button
             v-if="masked"
             type="button"
@@ -269,7 +269,7 @@ function onOpenChange(v: boolean) {
 
       <!-- Page (group) -->
       <div class="space-y-2" v-if="store.sortedPages.length > 0">
-        <label class="text-sm font-medium">{{ t('artist.belongTo') }}</label>
+        <label class="block text-sm font-medium">{{ t('artist.belongTo') }}</label>
         <Select
           :model-value="form.pageId != null ? String(form.pageId) : ''"
           @update:model-value="v => form.pageId = v ? Number(v) : null"
@@ -297,7 +297,7 @@ function onOpenChange(v: boolean) {
 
       <!-- Category -->
       <div class="space-y-2">
-        <label class="text-sm font-medium">{{ t('artist.category') }}</label>
+        <label class="block text-sm font-medium">{{ t('artist.category') }}</label>
         <div v-if="customMode" class="flex gap-2">
           <Input
             ref="customInputRef"
@@ -336,13 +336,13 @@ function onOpenChange(v: boolean) {
 
       <!-- Rating -->
       <div class="space-y-2">
-        <label class="text-sm font-medium">{{ t('artist.rating') }}</label>
+        <label class="block text-sm font-medium">{{ t('artist.rating') }}</label>
         <StarRating v-model="form.rating" />
       </div>
 
       <!-- Tags -->
       <div class="space-y-2">
-        <label class="text-sm font-medium">{{ t('artist.tags') }}</label>
+        <label class="block text-sm font-medium">{{ t('artist.tags') }}</label>
         <div class="flex gap-2">
           <Input
             v-model="newTag"
@@ -370,7 +370,7 @@ function onOpenChange(v: boolean) {
 
       <!-- Image (single) -->
       <div class="space-y-2">
-        <label class="text-sm font-medium">{{ t('artist.sampleImage') }}</label>
+        <label class="block text-sm font-medium">{{ t('artist.sampleImage') }}</label>
         <DropZone
           v-if="imagePreviews.length === 0"
           @files="handleFiles"

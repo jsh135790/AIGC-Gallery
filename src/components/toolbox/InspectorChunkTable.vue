@@ -44,7 +44,7 @@ function isUnconsumed(keyword: string) {
       <div v-for="(row, i) in rows" :key="`${row.keyword}-${i}`" class="border-b">
         <button
           type="button"
-          class="flex w-full min-w-0 flex-wrap items-baseline gap-x-2.5 gap-y-1 py-1.5 text-left transition-colors hover:bg-accent/60 @min-[32rem]:flex-nowrap"
+          class="my-0.5 flex w-full min-w-0 flex-wrap items-baseline gap-x-2.5 gap-y-1 rounded-md px-1.5 py-1.5 text-left transition-colors hover:bg-muted @min-[32rem]:flex-nowrap"
           :aria-expanded="expanded.has(i)"
           @click="toggle(i)"
         >
@@ -69,7 +69,7 @@ function isUnconsumed(keyword: string) {
           </span>
         </button>
 
-        <div v-if="expanded.has(i)" class="pb-2 pl-5">
+        <div v-if="expanded.has(i)" class="mt-1 pb-2.5 pl-6">
           <div v-if="row.languageTag || row.translatedKeyword" class="mb-1 flex min-w-0 flex-wrap gap-3 [overflow-wrap:anywhere]">
             <span v-if="row.languageTag" class="micro">{{ t('language.label') }}: {{ row.languageTag }}</span>
             <span v-if="row.translatedKeyword" class="micro">{{ t('inspector.translatedKeyword') }}: {{ row.translatedKeyword }}</span>

@@ -240,10 +240,22 @@
     font-feature-settings: 'zero' 1;
   }
 
-  /* 一条规则取代散落在各组件里的 ring 配方。Folio:2px 焦点蓝,只给键盘焦点 */
+  /*
+   * 全站唯一的焦点样式:1px 焦点色内圈 + 一圈会呼吸的柔光,只给键盘焦点。
+   * 光晕写进 --tw-ring-shadow 而不是直接写死 box-shadow:带 shadow-* 工具类的元素
+   * (分段控件、Tabs 的活动胶囊、色卡)由 utilities 层的 box-shadow 公式把它合成进去,
+   * 不会被工具类层整条压掉;没有阴影工具类的元素由下面这条 box-shadow 画出。
+   * outline 留透明而不是 none:强制颜色模式(Windows 高对比)下透明轮廓会被画出来。
+   * 呼吸只动 --focus-glow 一个变量;prefers-reduced-motion 由文件末尾的全局规则停掉。
+   */
   :focus-visible {
-    outline: 2px solid hsl(var(--ring));
+    outline: 2px solid transparent;
     outline-offset: 2px;
+    --tw-ring-shadow: 0 0 0 1px hsl(var(--ring) / 0.6),
+      0 0 var(--focus-glow) calc(var(--focus-glow) / 2) hsl(var(--ring) / 0.28);
+    box-shadow: var(--tw-inset-shadow, 0 0 #0000), var(--tw-inset-ring-shadow, 0 0 #0000),
+      var(--tw-ring-offset-shadow, 0 0 #0000), var(--tw-ring-shadow), var(--tw-shadow, 0 0 #0000);
+    animation: focus-breathe 2.4s ease-in-out infinite;
   }
 
   /*
@@ -254,6 +266,9 @@
    */
   [tabindex="-1"]:focus-visible {
     outline: none;
+    --tw-ring-shadow: 0 0 #0000;
+    box-shadow: none;
+    animation: none;
   }
 }
 
@@ -356,29 +371,6 @@
   opacity: 0;
 }
 
-.slide-left-enter-active,
-.slide-left-leave-active {
-  transition: all 300ms var(--ease-out-expo);
-}
-.slide-left-enter-from {
-  opacity: 0;
-  transform: translateX(-20px);
-}
-.slide-left-leave-to {
-  opacity: 0;
-  transform: translateX(-20px);
-}
-
-/* Mobile-specific slide animation */
-@media (max-width: 767px) {
-  .slide-left-enter-from {
-    transform: translateX(-100%);
-  }
-  .slide-left-leave-to {
-    transform: translateX(-100%);
-  }
-}
-
 .slide-right-enter-active,
 .slide-right-leave-active {
   transition: all 300ms var(--ease-out-expo);
@@ -409,6 +401,23 @@
 .stagger-item {
   animation: slideInFromBottom 300ms var(--ease-out-expo) both;
   animation-delay: min(calc(var(--stagger-i, 0) * 25ms), 250ms);
+}
+
+/* 焦点光晕的呼吸:注册成 <length> 才能被关键帧插值 */
+@property --focus-glow {
+  syntax: '<length>';
+  inherits: false;
+  initial-value: 4px;
+}
+
+@keyframes focus-breathe {
+  0%,
+  100% {
+    --focus-glow: 4px;
+  }
+  50% {
+    --focus-glow: 9px;
+  }
 }
 
 /* .stagger-item 唯一在用的关键帧;其余开合动画已交给 tw-animate-css */

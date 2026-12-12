@@ -25,7 +25,7 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import type { FolderNavItem } from '@/types'
-import { DEFAULT_SWATCH } from '@/lib/colors'
+import { DEFAULT_SWATCH, SWATCH_OPTIONS } from '@/lib/colors'
 import SectionLabel from '@/components/common/SectionLabel.vue'
 import ColorSwatchPicker from '@/components/common/ColorSwatchPicker.vue'
 import SidebarItem from '@/components/layout/SidebarItem.vue'
@@ -180,9 +180,9 @@ function getFolderName(item: FolderNavItem): string {
             :placeholder="t('folder.folderName')"
             @keydown.enter="saveFolder"
           />
-          <div class="space-y-2">
-            <label class="text-sm text-muted-foreground">{{ t('folder.folderColor') }}</label>
-            <ColorSwatchPicker v-model="newFolderColor" />
+          <div class="flex items-center justify-between gap-3 px-1">
+            <span class="text-sm text-muted-foreground">{{ t('folder.folderColor') }}</span>
+            <ColorSwatchPicker v-model="newFolderColor" :options="SWATCH_OPTIONS" :aria-label="t('folder.folderColor')" />
           </div>
         </div>
         <DialogFooter>

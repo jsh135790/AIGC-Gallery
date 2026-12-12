@@ -13,6 +13,9 @@ export const SWATCH_COLORS: readonly string[] = [
 
 export const DEFAULT_SWATCH = '#6366f1'
 
+/** ColorSwatchPicker 的选项形状;分类与分组的标识色共用 */
+export const SWATCH_OPTIONS = SWATCH_COLORS.map(color => ({ value: color, color, label: color }))
+
 /**
  * hex → HSL 分量对象。用于把用户挑选的主题色写入 `--primary` 等
  * 以「H S% L%」形式存储的 CSS 变量(见 index.css 的令牌约定)。

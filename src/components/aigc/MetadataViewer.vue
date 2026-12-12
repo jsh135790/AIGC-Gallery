@@ -198,7 +198,7 @@ watch(() => props.image, () => { showMore.value = false })
         <template v-if="extraEntries.length">
           <button
             type="button"
-            class="flex w-full items-center gap-2 rounded-sm py-1 text-left text-xs text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
+            class="flex w-full items-center gap-2 rounded-sm py-1 text-left text-xs text-muted-foreground hover:text-foreground"
             :class="commonEntries.length ? 'mt-3 border-t pt-3' : ''"
             :aria-expanded="showMore"
             :aria-controls="moreId"

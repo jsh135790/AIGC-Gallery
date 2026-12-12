@@ -27,7 +27,7 @@ import {
 import SectionLabel from '@/components/common/SectionLabel.vue'
 import ColorSwatchPicker from '@/components/common/ColorSwatchPicker.vue'
 import SidebarItem from '@/components/layout/SidebarItem.vue'
-import { DEFAULT_SWATCH } from '@/lib/colors'
+import { DEFAULT_SWATCH, SWATCH_OPTIONS } from '@/lib/colors'
 
 const store = useArtistStore()
 const { t } = useI18n()
@@ -188,9 +188,9 @@ async function confirmDelete() {
             :placeholder="t('artistPage.nameLabel')"
             @keydown.enter="savePage"
           />
-          <div class="space-y-2">
-            <label class="text-sm text-muted-foreground">{{ t('artistPage.colorLabel') }}</label>
-            <ColorSwatchPicker v-model="formColor" />
+          <div class="flex items-center justify-between gap-3 px-1">
+            <span class="text-sm text-muted-foreground">{{ t('artistPage.colorLabel') }}</span>
+            <ColorSwatchPicker v-model="formColor" :options="SWATCH_OPTIONS" :aria-label="t('artistPage.colorLabel')" />
           </div>
         </div>
         <DialogFooter>

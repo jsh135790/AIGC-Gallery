@@ -49,15 +49,23 @@ provide(SIDEBAR_NAVIGATE, closeSidebarOnMobile)
 
 <template>
   <div class="flex h-[calc(100vh-var(--header-height))] overflow-hidden">
-    <!-- Sidebar -->
-    <Transition name="slide-left">
+    <!--
+      Sidebar。常驻 DOM,不再 v-if:卸载会让主区宽度瞬间跳变,这正是旧动画生硬的原因。
+      桌面:外壳宽度 15rem ↔ 0 过渡,内层固定 w-60 不随宽度重排,内容同时淡出并左移 8px。
+      移动:外壳是浮层,整体 translate 滑入滑出。收起时内层 inert,键盘与读屏都跳过。
+    -->
+    <div
+      class="fixed top-[var(--header-height)] bottom-0 left-0 z-40 w-60 overflow-hidden transition-[width,translate] duration-300 ease-[var(--ease-out-expo)] md:relative md:top-0 md:z-auto md:shrink-0"
+      :class="sidebarOpen ? 'translate-x-0 md:w-60' : '-translate-x-full md:w-0 md:translate-x-0'"
+    >
       <aside
-        v-if="sidebarOpen"
-        class="w-60 shrink-0 border-r bg-sidebar md:relative fixed top-[var(--header-height)] md:top-0 bottom-0 left-0 z-40"
+        class="h-full w-60 border-r bg-sidebar transition-[opacity,translate] duration-300 ease-[var(--ease-out-expo)]"
+        :class="sidebarOpen ? 'translate-x-0 opacity-100' : 'md:-translate-x-2 md:opacity-0'"
+        :inert="!sidebarOpen"
       >
         <slot name="sidebar" />
       </aside>
-    </Transition>
+    </div>
 
     <!-- Mobile overlay(须位于侧栏之下,否则会拦截侧栏点击) -->
     <Transition name="fade">
