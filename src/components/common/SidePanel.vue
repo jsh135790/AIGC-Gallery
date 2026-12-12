@@ -25,8 +25,10 @@ const { t } = useI18n()
 <template>
   <Sheet :open="open" @update:open="v => emit('update:open', v)">
     <!-- 实底与遮罩由 sheetVariants + SheetContent 默认遮罩提供,border-l 由 sheetVariants 给 -->
+    <!-- 面板只有标题没有描述;显式传 undefined 是 Reka 认可的「无描述」写法,否则每次打开都告警 -->
     <SheetContent
       side="right"
+      :aria-describedby="undefined"
       class="flex w-full flex-col"
       :class="widthClass"
     >

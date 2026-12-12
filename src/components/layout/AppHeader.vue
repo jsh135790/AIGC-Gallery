@@ -72,6 +72,13 @@ const QQ_GROUP = '1046260326'
 /* 行内换图标而不是弹 toast —— 弹窗开着时 toast 会被遮住(见 useCopyFeedback) */
 const { copiedKey: groupCopied, copy: copyGroup } = useCopyFeedback()
 
+/*
+ * 悬停过的导航项保持展开,直到指针离开整个 nav。逐项「进展开、出收起」会让左邻收起、
+ * 右邻整体左移,指针从「AIGC 图库」挪到「工具箱」时目标正好滑出指针之外。
+ * 只增不减时文字只向右长,指针下的那一项始终不动。
+ */
+const navPeek = ref(new Set<string>())
+
 const navItems = computed(() => [
   { path: '/gallery', label: t('nav.artistGallery'), icon: Palette },
   { path: '/aigc', label: t('nav.aigcManager'), icon: Images },
@@ -122,10 +129,10 @@ const privacyOptions = computed(() => privacyLevels.map(o => ({ value: o.value, 
 
       <!--
         Navigation:活动项 = 主题色 10% 胶囊(与侧栏活动项同一规则)。
-        未选中的只露图标,悬停 / 键盘聚焦时文字展开;当前页常显。
+        未选中的只露图标,悬停 / 键盘聚焦时文字展开;当前页常显。悬停过的项在指针离开 nav 前不收(见 navPeek)。
         文字宽度用 grid 0fr → 1fr 过渡,不用 max-width 猜一个上限。
       -->
-      <nav class="flex h-full items-center gap-1">
+      <nav class="flex h-full items-center gap-1" @mouseleave="navPeek.clear()">
         <button
           v-for="item in navItems"
           :key="item.path"
@@ -135,14 +142,15 @@ const privacyOptions = computed(() => privacyLevels.map(o => ({ value: o.value, 
             : 'text-muted-foreground hover:bg-muted hover:text-foreground'"
           :aria-current="route.path === item.path ? 'page' : undefined"
           :aria-label="item.label"
+          @mouseenter="navPeek.add(item.path)"
           @click="router.push(item.path)"
         >
           <component :is="item.icon" class="h-4 w-4 shrink-0" />
           <span
             class="hidden transition-[grid-template-columns,opacity,margin] duration-300 ease-[var(--ease-out-expo)] sm:grid"
-            :class="route.path === item.path
+            :class="route.path === item.path || navPeek.has(item.path)
               ? 'ml-2 grid-cols-[1fr] opacity-100'
-              : 'ml-0 grid-cols-[0fr] opacity-0 group-hover/nav:ml-2 group-hover/nav:grid-cols-[1fr] group-hover/nav:opacity-100 group-focus-visible/nav:ml-2 group-focus-visible/nav:grid-cols-[1fr] group-focus-visible/nav:opacity-100'"
+              : 'ml-0 grid-cols-[0fr] opacity-0 group-focus-visible/nav:ml-2 group-focus-visible/nav:grid-cols-[1fr] group-focus-visible/nav:opacity-100'"
             aria-hidden="true"
           >
             <span class="min-w-0 overflow-hidden whitespace-nowrap">{{ item.label }}</span>

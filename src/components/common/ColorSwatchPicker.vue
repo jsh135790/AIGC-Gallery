@@ -1,5 +1,5 @@
 <script setup lang="ts" generic="T extends string | null">
-import { computed, ref } from 'vue'
+import { computed, nextTick, ref } from 'vue'
 import { onClickOutside } from '@vueuse/core'
 
 /*
@@ -30,6 +30,7 @@ const PAD = 6
 
 const open = ref(false)
 const root = ref<HTMLElement | null>(null)
+const swatchEls: (HTMLButtonElement | null)[] = []
 onClickOutside(root, () => { open.value = false })
 
 const count = computed(() => props.options.length)
@@ -48,11 +49,21 @@ function offset(i: number) {
   return (count.value - 1 - i) * step.value
 }
 
+// 收起后焦点若留在一颗已被藏起(tabindex=-1、aria-hidden)的圆点上,键盘用户就丢了位置,
+// 所以收起时把焦点交回入口那颗。nextTick 里再算入口:选色后要等父组件把新值传下来
+function close() {
+  open.value = false
+  nextTick(() => {
+    const entry = props.options.findIndex((_, i) => isEntry(i))
+    swatchEls[entry]?.focus()
+  })
+}
+
 // 只在展开时吞掉 Esc;收起时放行,好让所在的对话框照常被 Esc 关闭
 function onEscape(e: KeyboardEvent) {
   if (!open.value) return
   e.stopPropagation()
-  open.value = false
+  close()
 }
 
 function onSwatch(value: T) {
@@ -61,7 +72,7 @@ function onSwatch(value: T) {
     return
   }
   emit('update:modelValue', value)
-  open.value = false
+  close()
 }
 </script>
 
@@ -86,6 +97,7 @@ function onSwatch(value: T) {
     <button
       v-for="(option, i) in options"
       :key="option.label"
+      :ref="el => { swatchEls[i] = el as HTMLButtonElement | null }"
       type="button"
       class="absolute top-0 right-0 rounded-full transition-[transform,scale] duration-300 ease-[var(--ease-out-expo)]"
       :class="[
@@ -99,7 +111,8 @@ function onSwatch(value: T) {
         height: `${SIZE}px`,
         backgroundColor: option.color,
         transform: `translateX(-${offset(i)}px)`,
-        transitionDelay: `${(count - 1 - i) * 15}ms`,
+        // 错峰只给位移;第二项是 scale,悬停放大不该等错峰
+        transitionDelay: `${(count - 1 - i) * 15}ms, 0ms`,
         zIndex: i === selectedIndex ? count + 1 : i,
       }"
       :role="open ? 'radio' : undefined"
