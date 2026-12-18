@@ -1,6 +1,13 @@
 import Dexie, { type EntityTable } from 'dexie'
 import { toRaw } from 'vue'
-import type { Artist, ArtistPage, AIGCImage, AIGCFolder, Tag } from '@/types'
+import type { Artist, ArtistPage, AIGCImage, AIGCFolder, Tag, MediaRecord } from '@/types'
+import { createTrackingMiddleware, type DirtyEntry } from '@/lib/library/tracking'
+
+/** 只存本机的库状态(存储模式、库编号、升级进度等);不进备份,也不进 SETTING_KEYS */
+export interface MetaEntry {
+  key: string
+  value: unknown
+}
 
 export type LibraryDatabase = Dexie & {
   artists: EntityTable<Artist, 'id'>
@@ -8,10 +15,24 @@ export type LibraryDatabase = Dexie & {
   aigcImages: EntityTable<AIGCImage, 'id'>
   aigcFolders: EntityTable<AIGCFolder, 'id'>
   tags: EntityTable<Tag, 'id'>
+  media: EntityTable<MediaRecord, 'hash'>
+  meta: EntityTable<MetaEntry, 'key'>
+  /** 文件夹模式下还没写回文件夹的行(见 lib/library/tracking.ts) */
+  dirty: EntityTable<DirtyEntry, 'key'>
+}
+
+/** 每个库实例一份开关:文件夹模式打开,浏览器模式关闭(不记账,零开销) */
+const folderTracking = new WeakMap<Dexie, boolean>()
+export function setFolderTracking(db: LibraryDatabase, enabled: boolean) {
+  folderTracking.set(db, enabled)
+}
+export function isFolderTracking(db: LibraryDatabase) {
+  return folderTracking.get(db) === true
 }
 
 export function createLibraryDatabase(name: string): LibraryDatabase {
   const db = new Dexie(name) as LibraryDatabase
+  db.use(createTrackingMiddleware(() => folderTracking.get(db) === true))
 
   db.version(1).stores({
     artists: '++id, name, prompt, category, rating, isFavorite, createdAt',
@@ -49,6 +70,22 @@ export function createLibraryDatabase(name: string): LibraryDatabase {
         .toCollection()
         .modify({ pageId: defaultPageId })
     })
+
+  /*
+   * v3:原图与缩略图搬出行,进按内容哈希寻址的 `media` 表;行里只留 mediaHash(es)。
+   * 这里**只建表建索引**,不搬数据:搬数据要算哈希,而 IndexedDB 事务里 await 非 IDB 操作
+   * 会让事务提前提交。真正的搬迁由 lib/library/upgrade.ts 在打开后分批完成(可续跑)。
+   */
+  db.version(3).stores({
+    artists: '++id, name, prompt, category, rating, isFavorite, createdAt, pageId, *mediaHashes',
+    artistPages: '++id, sortOrder, createdAt',
+    aigcImages: '++id, folderId, filename, source, isFavorite, createdAt, *tags, mediaHash',
+    aigcFolders: '++id, name, sortOrder, createdAt',
+    tags: '++id, &name, type, count',
+    media: '&hash',
+    meta: '&key',
+    dirty: '&key',
+  })
 
   return db
 }

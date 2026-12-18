@@ -5,6 +5,7 @@ import { useRoute } from 'vue-router'
 import { PanelLeft, PanelLeftClose } from 'lucide-vue-next'
 import { Button } from '@/components/ui/button'
 import { useI18n } from '@/composables/useI18n'
+import LibraryConnectBar from '@/components/storage/LibraryConnectBar.vue'
 import { SIDEBAR_NAVIGATE } from './sidebar-navigate'
 import { TOOLBAR_ACTIONS_ID, TOOLBAR_STATUS_ID } from './toolbar-targets'
 
@@ -78,6 +79,9 @@ provide(SIDEBAR_NAVIGATE, closeSidebarOnMobile)
 
     <!-- Main -->
     <main class="flex min-w-0 flex-1 flex-col overflow-hidden">
+      <!-- 文件夹模式的状态条:未连接、冲突、写回失败等;没事时不占位 -->
+      <LibraryConnectBar />
+
       <!-- Toolbar -->
       <div class="glass-surface shrink-0 border-b">
         <div class="flex h-12 items-center gap-3 overflow-x-auto px-4 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">

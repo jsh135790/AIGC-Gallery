@@ -1,7 +1,11 @@
 <script setup lang="ts">
-import { ref, onMounted, computed } from 'vue'
+import { ref, onMounted, computed, watch } from 'vue'
 import { Plus, Heart, ArrowUpDown, Download, Upload, SlidersHorizontal } from 'lucide-vue-next'
-import { useArtistStore } from '@/stores/artistStore'
+import { useArtistStore, type ArtistDraft } from '@/stores/artistStore'
+import LibraryUpgradeNotice from '@/components/storage/LibraryUpgradeNotice.vue'
+import LibraryChooser from '@/components/storage/LibraryChooser.vue'
+import { useLibraryUpgrade } from '@/lib/library/runtime'
+import { requireLibraryChoice, useLibraryAccess } from '@/composables/useLibraryAccess'
 import { useToast } from '@/composables/useToast'
 import { useI18n } from '@/composables/useI18n'
 import { Button } from '@/components/ui/button'
@@ -40,11 +44,36 @@ const currentPageLabel = computed(() => {
   return p?.name ?? ''
 })
 
-onMounted(() => {
-  store.loadAll()
+// 数据升级没完成时 store 不会载入;升级失败后点重试成功,要在这里补一次载入
+const { state: upgradeState } = useLibraryUpgrade()
+const upgradeBlocking = computed(() => upgradeState.value === 'running' || upgradeState.value === 'failed')
+// 载入被升级失败挡住时记一笔,升级最终完成再补载(重试会经过 checking,不能看上一个状态)
+let loadBlocked = false
+function load() {
+  loadBlocked = false
+  store.loadAll().catch(error => {
+    // 升级失败时 loadAll 会被写入门拒绝;原因由升级卡片展示,这里只记日志
+    console.error('Failed to load artists:', error)
+    if (upgradeState.value === 'failed') loadBlocked = true
+  })
+}
+watch(upgradeState, next => {
+  if (next === 'done' && loadBlocked) load()
+})
+
+onMounted(load)
+
+const { needsChoice, generation } = useLibraryAccess()
+
+// 换了库:正在编辑的画师在新库里不存在(或同 id 是另一个人),关掉表单
+watch(generation, () => {
+  formOpen.value = false
+  editingArtist.value = null
 })
 
 function openAdd() {
+  // 空库还没选存储方式:先选
+  if (!requireLibraryChoice()) return
   editingArtist.value = null
   formOpen.value = true
 }
@@ -56,7 +85,7 @@ function openEdit(artist: Artist) {
   formOpen.value = true
 }
 
-async function handleSave(data: Omit<Artist, 'id' | 'createdAt' | 'updatedAt' | 'pageId'> & { pageId?: number | null }) {
+async function handleSave(data: ArtistDraft) {
   if (editingArtist.value?.id) {
     await store.updateArtist(editingArtist.value.id, data)
     toast.success(t('artist.updated'))
@@ -83,6 +112,7 @@ async function handleExport() {
 }
 
 function handleImportClick() {
+  if (!requireLibraryChoice()) return
   fileInput.value?.click()
 }
 
@@ -183,6 +213,9 @@ function copyPrompt(_prompt: string) {
       </Button>
     </template>
 
+    <LibraryUpgradeNotice v-if="upgradeBlocking" />
+
+    <template v-else>
     <!-- Results count -->
     <p class="mb-4 text-xs text-muted-foreground">
       {{ t('artist.totalCount', { count: String(store.filteredArtists.length) }) }}
@@ -190,15 +223,20 @@ function copyPrompt(_prompt: string) {
       <span v-if="store.searchQuery">{{ t('artist.searchResult', { query: store.searchQuery }) }}</span>
     </p>
 
+    <!-- 空库还没选存储方式:空状态就是选择页 -->
+    <LibraryChooser v-if="needsChoice && !store.isLoading && store.artists.length === 0" class="mt-4" />
+
     <!-- Grid -->
     <ArtistGrid
+      v-else
       :artists="store.filteredArtists"
-      :is-loading="store.isLoading"
+      :is-loading="store.isLoading || upgradeState === 'checking'"
       @toggle-favorite="store.toggleFavorite($event)"
       @view="openEdit"
       @copy="copyPrompt"
       @create-first="openAdd"
     />
+    </template>
 
     <!-- Add/Edit Form Panel (with delete) -->
     <ArtistForm

@@ -97,6 +97,11 @@ function isMasked(key: string, nsfw: boolean | undefined) {
   return shouldMask(nsfw) && !revealed.has(key)
 }
 
+/** 换了库:行 id 指向的已经是另一张图,之前揭开的一律作废 */
+export function forgetAllReveals() {
+  revealed.clear()
+}
+
 function reveal(key: string) {
   revealed.add(key)
 }

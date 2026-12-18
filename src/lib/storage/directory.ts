@@ -12,6 +12,8 @@ export interface BackupDirectory {
   name: string
   getDirectoryHandle(name: string, options?: { create?: boolean }): Promise<BackupDirectory>
   getFileHandle(name: string, options?: { create?: boolean }): Promise<BackupFileHandle>
+  removeEntry(name: string, options?: { recursive?: boolean }): Promise<void>
+  keys(): AsyncIterable<string>
 }
 export type DirectoryPicker = (options: { mode: 'read' | 'readwrite'; id: string }) => Promise<BackupDirectory>
 

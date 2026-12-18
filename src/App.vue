@@ -11,12 +11,16 @@ import { libraryCoordinator } from '@/lib/storage/coordination'
 import { useI18n } from '@/composables/useI18n'
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
+import LibraryChooser from '@/components/storage/LibraryChooser.vue'
+import { useLibraryAccess } from '@/composables/useLibraryAccess'
 
 startStorageStatus()
 startUpdateCheck()
 installPrivacyShortcut()
 const { t } = useI18n()
 const stale = libraryCoordinator.remoteStale
+// 空库首次写入被拦下时弹出的存储方式选择(见 requireLibraryChoice)
+const { choiceOpen } = useLibraryAccess()
 function reloadLibrary() { location.reload() }
 
 /*
@@ -57,6 +61,15 @@ onUnmounted(() => {
       </transition>
     </router-view>
     <ToastContainer />
+    <Dialog v-model:open="choiceOpen">
+      <DialogContent class="max-w-lg p-0 sm:p-0">
+        <DialogHeader class="sr-only">
+          <DialogTitle>{{ t('library.choose.title') }}</DialogTitle>
+          <DialogDescription>{{ t('library.choose.body') }}</DialogDescription>
+        </DialogHeader>
+        <LibraryChooser class="border-0" in-dialog @done="choiceOpen = false" />
+      </DialogContent>
+    </Dialog>
     <Dialog :open="stale">
       <DialogContent @escape-key-down.prevent @interact-outside.prevent>
         <DialogHeader>

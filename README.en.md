@@ -5,7 +5,7 @@
   <p>
     <img src="https://img.shields.io/badge/Chrome-✓-0078D7?style=flat-square&logo=googlechrome&logoColor=white" alt="Chrome">
     <img src="https://img.shields.io/badge/Edge-✓-0078D7?style=flat-square&logo=microsoftedge&logoColor=white" alt="Edge">
-    <a href="#browser-compatibility"><img src="https://img.shields.io/badge/Firefox-partial%20support-B45309?style=flat-square&logo=firefox&logoColor=white" alt="Firefox: partial support" title="Complete folder backup and restore are currently unavailable. Click for compatibility details."></a>
+    <a href="#browser-compatibility"><img src="https://img.shields.io/badge/Firefox-partial%20support-B45309?style=flat-square&logo=firefox&logoColor=white" alt="Firefox: partial support" title="Local folder storage and complete backups are currently unavailable. Click for compatibility details."></a>
     <img src="https://img.shields.io/badge/Group-1046260326-0078D7?style=flat-square&logo=QQ&logoColor=white" alt="QQGroup">
   </p>
   <p><a href="README.md">简体中文</a> · <strong>English</strong></p>
@@ -17,7 +17,7 @@
   </p>
 </div>
 
-AIGC Gallery is a local AI image manager that runs entirely in your browser. No account, backend, or API key is required. Images and library records stay in the current browser's IndexedDB, and settings are saved locally. Image imports, metadata parsing, editing, and backups run on your device without uploading your data to a server. On startup the app asks GitHub once for the latest release version so it can tell you about updates; that request carries no library data and can be turned off under About → Settings.
+AIGC Gallery is a local AI image manager that runs entirely in your browser. No account, backend, or API key is required. The library can be stored in a local folder (keeping original images as standard files on any drive) or in browser storage (IndexedDB). Settings are saved locally. Image imports, metadata parsing, editing, and backups run on your device without uploading your data to a server. On startup the app asks GitHub once for the latest release version so it can tell you about updates; that request carries no library data and can be turned off under About → Settings.
 
 The production build is a self-contained `index.html` that works offline or on a static website.
 
@@ -29,7 +29,7 @@ The production build is a self-contained `index.html` that works offline or on a
 | Artist Gallery | Organize artist prompts into custom groups, save sample images, custom style categories, tags, favorites, and ratings, copy prompts, and import / export records as JSON |
 | Metadata Editor | Edit prompts, negative prompts, generation parameters, and NovelAI v4 character prompts in SD WebUI / NovelAI PNGs; review changes, undo individual edits, export PNGs, or write back to the library |
 | Metadata Inspector | Examine raw metadata entries, parsed fields, and reading diagnostics, including ComfyUI; check library metadata and fill missing information on request |
-| Storage & backup | View storage usage and protection status, request persistent storage, back up both libraries to a folder, and restore to an empty library |
+| Storage & backup | Store the library in a local folder or in browser storage and migrate between them, back up both libraries to a folder and restore to an empty library, view browser storage usage, and request persistent storage |
 | Appearance & language | English and Chinese, automatic language detection, light / dark / system themes, custom accent colors, and optional blur effects |
 
 ## Getting started
@@ -47,11 +47,11 @@ The build is a single static `index.html`, so any static host works. Your librar
 
 1. Download a release archive from [Releases](https://github.com/jsh135790/AIGC-Gallery/releases) and extract it.
 2. Open its `index.html` in a recent desktop version of Chrome or Edge.
-3. Import images in **AIGC Library**, or add artist records in **Artist Gallery**.
+3. When adding content for the first time, choose a library storage location (see [Library storage location](#library-storage-location)). Then import images in **AIGC Library**, or add artist records in **Artist Gallery**.
 
-For complete folder backup and restore, use **HTTPS or localhost** where possible. Availability when opening an HTML file directly depends on the browser; the app shows which features are supported. See the compatibility table below.
+For local folder storage and complete backups, use **HTTPS or localhost** where possible. Opening the HTML file directly also works, though browsers do not persist folder permissions across `file://` sessions, so you reselect the library folder each session. See the compatibility table below.
 
-**Keep a consistent entry point.** Libraries are isolated by browser, profile, and page origin. Changing the protocol, hostname, port, or browser profile, or moving a local HTML file, can open a different storage area. Your library does not migrate automatically. Create a backup at the original entry point before switching.
+**Keep a consistent entry point when using browser storage.** Browser storage is isolated by browser, profile, and page origin. Changing the protocol, hostname, port, or browser profile opens a separate storage area, and data does not migrate automatically. In Chrome testing, local HTML files opened directly from disk shared one storage area; other browsers are untested. Libraries stored in a local folder are unaffected: from a new entry point or browser, open the same library folder to continue.
 
 ### Run from source
 
@@ -110,6 +110,26 @@ In **Toolbox → Metadata Inspector**, examine raw entries, parsed fields, and d
 
 Automatic tag extraction from prompts is **off by default**. For comma-separated tag prompts, enable it in **About → Settings**. It affects subsequent imports only.
 
+## Library storage location
+
+When adding content to an empty library for the first time, choose a storage location:
+
+| Option | Where originals are stored | Best for |
+| --- | --- | --- |
+| Create library folder (Recommended) | A local folder you select on any drive or partition | Large libraries, or portable access across browser switches and OS reinstalls |
+| Open existing library folder | A previously created library folder | Continuing with an existing library in another browser or on another device |
+| Use browser storage | Current browser internal storage | Firefox / Safari, or setups without external folder management |
+
+If the selected folder already contains other files, the app creates an "AIGC Gallery 图库" subfolder inside it. Selecting the same parent folder later opens the library in that subfolder automatically.
+
+With local folder storage, the folder is the source of truth. Originals are named by their SHA-256 hash under `media/`, each record is stored as a JSON file under `records/`, and the browser retains only thumbnails and a working copy. Changes are flushed to the folder approximately 2 seconds after saving. Clearing site data in the browser does not affect the folder; reselect it afterwards to reload the library.
+
+- **When disconnected**: browsing, filtering, and searching remain available. Before saving changes, importing images, or viewing originals, connect the folder from the status bar at the top of the page.
+- **Avoid concurrent edits across multiple locations.** The app does not use file locks; instead, it verifies a revision number before writing. If the library was updated elsewhere, sync pauses and lets you discard unwritten local changes and reload from the folder. Opening a library recently modified in another browser or device also displays a notice.
+- **Migrating storage**: under **About → Storage**, click **Migrate to local folder** to copy and verify every original before removing browser copies; cancelling or failing mid-way leaves existing data intact, and selecting the same folder resumes migration. Click **Migrate to browser storage** to copy originals back into browser storage while keeping the folder intact.
+- **Switching libraries**: **Switch library folder** switches between library folders. If browser storage currently holds a non-empty library, migrate it to a local folder first, or create a full backup and click **Replace and open**.
+- Browsers grant folder permissions per origin. After selecting "Allow on every visit" for a library folder, other pages served from the same origin (for example `localhost:5173`) also gain read/write access to that folder. Keep this in mind if multiple local projects share a development port.
+
 ## Storage protection and complete backups
 
 Open **About → Storage**.
@@ -132,14 +152,16 @@ A complete backup includes:
 - Artist groups, image folders, tags, favorites, artist ratings, and saved edits.
 - Saved settings such as language, theme, accent color, and import preferences.
 
-Images retain the bytes and formats stored in the library, without re-encoding or rewriting metadata. The final `index.json` manifest is saved only after all image files have been written and verified with SHA-256. Cancelled or incomplete backups cannot be restored. Keep the whole snapshot directory together.
+Images retain the bytes and formats stored in the library, without re-encoding or rewriting metadata. Each backup is a complete library snapshot in the same layout as a library folder, with originals named by their SHA-256 hash so you can check them with `sha256sum`. The final marker file `aigc-gallery-library.json` is written only after every file has been written, read back, and verified. Cancelled or incomplete backups lack that file and cannot be restored. Keep the whole snapshot directory together. A snapshot can only be restored; it cannot be opened as a library.
+
+When using local folder storage, connect the library folder before creating a backup.
 
 The Artist Gallery's **JSON export shares records without images** and is not a complete backup. The last backup timestamp is only a local record; it does not confirm that the backup files still exist.
 
 ### Restore a backup
 
-1. Open an **empty library** at the destination entry point and close older versions of the app.
-2. Click **Select backup** and choose the snapshot subdirectory containing `index.json`.
+1. Open an **empty library** at the destination entry point and close older versions of the app. On first use, choose a storage location first; the backup restores into the selected storage location (connect the folder first when using local folder storage).
+2. Click **Select backup** and choose the `backup-…` snapshot directory. Backups created before v4.0.0 (containing `index.json`) are also supported.
 3. Review the verified summary and click **Restore to empty library**.
 4. Reload the app after completion, including other open app tabs.
 
@@ -151,9 +173,10 @@ Restore does not merge or overwrite an existing library. An untouched, automatic
 | --- | --- | --- |
 | Libraries and metadata tools | Recent stable versions recommended | Requires IndexedDB and support for the image format; availability depends on the browser |
 | Storage protection | Granted or denied according to browser policy | Depends on persistent storage API availability and approval |
+| Local folder storage | Requires File System Access; HTTPS / localhost recommended. When opening the HTML file directly, reselect the folder each session | Currently unavailable; uses browser storage only |
 | Complete folder backup / restore | Requires File System Access, Web Locks, and Web Crypto; HTTPS / localhost recommended | Currently unavailable |
 
-Features are enabled based on runtime capability checks. Private / incognito sessions are unsuitable for long-term library storage. Moving between browsers or profiles requires your own backup and migration.
+Features are enabled based on runtime capability checks. Private / incognito sessions are unsuitable for long-term library storage. Libraries in browser storage require backup and restore to move across browsers or profiles; libraries in local folder storage can be opened directly from the folder.
 
 ## Development and contributions
 
@@ -163,7 +186,7 @@ Built with Vue 3, TypeScript, Vite, Pinia, Dexie / IndexedDB, Tailwind CSS v4, s
 | --- | --- |
 | `npm run dev` | Start the development server on fixed port 5173 |
 | `npm run build` | Type-check and build the single HTML file |
-| `npm test` | Run all Vitest tests, covering parsing, metadata round trips, storage status, backup / restore, and write coordination |
+| `npm test` | Run all Vitest tests, covering parsing, metadata round trips, storage status, folder library sync and migration, backup / restore, and write coordination |
 | `npm run test:launcher` | Run isolated launcher tests without installing dependencies or accessing your library |
 | `npm run test:watch` | Run tests in watch mode |
 

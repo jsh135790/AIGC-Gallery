@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, watch, onUnmounted, computed } from 'vue'
+import { ref, watch, computed } from 'vue'
 import { useRouter } from 'vue-router'
 import {
   Heart, Trash2, Tag, Maximize2, Edit, FileSearch, EyeOff, Eraser,
@@ -12,6 +12,8 @@ import { useMetadataInspector } from '@/composables/useMetadataInspector'
 import { useMetadataScrubber } from '@/composables/useMetadataScrubber'
 import { usePrivacyMode } from '@/composables/usePrivacyMode'
 import { parseBlobMetadata } from '@/lib/parser'
+import { getOriginal } from '@/lib/library/runtime'
+import { useMediaUrl } from '@/composables/useMediaUrl'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Separator } from '@/components/ui/separator'
@@ -47,7 +49,8 @@ const { t } = useI18n()
 const { setEditingImage } = useMetadataEditor()
 const { inspect } = useMetadataInspector()
 const { loadLibraryImages } = useMetadataScrubber()
-const imageUrl = ref('')
+// 原图;取不到(文件夹模式未连接)时先显示缩略图
+const { url: imageUrl } = useMediaUrl(() => props.image?.mediaHash, 'original')
 const newTag = ref('')
 const lightboxOpen = ref(false)
 const previewTrigger = ref<HTMLButtonElement | null>(null)
@@ -79,15 +82,6 @@ const currentFolderValue = computed(() => {
   return props.image.folderId ? String(props.image.folderId) : 'none'
 })
 
-watch(() => props.image, (img) => {
-  if (imageUrl.value) URL.revokeObjectURL(imageUrl.value)
-  if (img?.imageData) {
-    imageUrl.value = URL.createObjectURL(img.imageData)
-  } else {
-    imageUrl.value = ''
-  }
-}, { immediate: true })
-
 watch([() => props.open, () => props.image?.id], ([open], previous) => {
   const previousImageId = previous?.[1]
   if (!open || props.image?.id !== previousImageId) {
@@ -100,10 +94,6 @@ watch(lightboxOpen, (open, wasOpen) => {
     previewTrigger.value?.focus()
   }
 }, { flush: 'post' })
-
-onUnmounted(() => {
-  if (imageUrl.value) URL.revokeObjectURL(imageUrl.value)
-})
 
 function handlePanelOpenChange(value: boolean) {
   if (!value) lightboxOpen.value = false
@@ -162,17 +152,18 @@ async function handleMoveFolder(folderId: unknown) {
 
 /*
  * 编辑会话不再从库行重建 —— 库行是"当时那个解析器"的产物,而写回时替换的是
- * imageData 本身,所以 blob 永远是最新状态。直接从 blob 重新解析,拿到的就是
+ * 原图本身(换成新哈希),所以原图永远是最新状态。直接从 blob 重新解析,拿到的就是
  * 文件里真实存在的元数据,与这行何时导入无关。
  *
  * 这一点直接消掉了"中文 prompt 的 SD 图被编辑 → 写侧拿乱码 rawText 当 replay
  * 基准重放"这条路径。
  */
 async function handleEditMetadata() {
-  if (!props.image?.imageData || busy.value) return
+  if (!props.image?.mediaHash || busy.value) return
   busy.value = true
   try {
-    const parsed = await parseBlobMetadata(props.image.imageData)
+    const blob = await getOriginal(props.image.mediaHash)
+    const parsed = await parseBlobMetadata(blob)
 
     // 门槛看**重新解析出的**来源:旧解析器把一些 SD 图记成 unknown,那不该挡住编辑
     if (parsed.source !== 'sd' && parsed.source !== 'nai') {
@@ -188,7 +179,7 @@ async function handleEditMetadata() {
     setEditingImage({
       id: String(props.image.id),
       filename: props.image.filename,
-      blob: props.image.imageData,
+      blob,
       metadata: parsed,
       source: parsed.source,
       // setEditingImage 内部对两份都做 clone,同一个对象传两次是安全的
@@ -205,11 +196,11 @@ async function handleEditMetadata() {
 
 /** 查看器对所有来源开放 —— ComfyUI 图被编辑器整体挡着,这是它唯一的查看途径 */
 async function handleViewRawMetadata() {
-  if (!props.image?.imageData || busy.value) return
+  if (!props.image?.mediaHash || busy.value) return
   busy.value = true
   try {
     await inspect({
-      blob: props.image.imageData,
+      blob: await getOriginal(props.image.mediaHash),
       filename: props.image.filename,
       imageId: props.image.id,
     })
@@ -223,7 +214,7 @@ async function handleViewRawMetadata() {
 
 /** 清除对所有来源开放(全部清除不挑来源);只下载,不改这张图 */
 async function handleScrubMetadata() {
-  if (!props.image?.imageData || busy.value) return
+  if (!props.image?.mediaHash || busy.value) return
   busy.value = true
   try {
     await loadLibraryImages([props.image])

@@ -2,6 +2,27 @@
 
 All notable changes to AIGC Gallery are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); the same text is used for the GitHub Release body of each version.
 
+## [4.0.0] - 2026-12-13
+
+Before updating, create a full backup if you may need to roll back: 3.x releases cannot open a v4.0 library after the storage upgrade.
+
+### Added
+
+- Local folder storage: store the library in a user-selected folder on any drive. Originals are saved as standard files named by their SHA-256 hash, each record is stored as an individual JSON file, and the browser retains only thumbnails and a working copy. Clearing site data or switching browsers no longer deletes the library; reopen the folder to restore access.
+- First-run storage location chooser when adding content to an empty library: create a library folder, open an existing library folder, or use browser storage.
+- Bidirectional migration between browser storage and local folder storage, plus switching between library folders under About → Storage. Migrations copy and verify every original before removing source copies, leaving existing data intact if cancelled or interrupted.
+- Folder connection status bar when the library folder is disconnected, updated elsewhere, or unreadable. Browsing remains available while disconnected; saving changes, importing, and viewing originals prompt to connect first.
+- Duplicate detection on import: images already present in the library are skipped and reported.
+
+### Changed
+
+- Automatic storage format upgrade on first launch after updating, with safe resume across page reloads if interrupted.
+- Content-addressed deduplication across library images and artist sample images.
+- Full backups now write complete library snapshots using the same content-addressed layout as local folder libraries, verifiable with `sha256sum`, while maintaining restore compatibility with pre-4.0 backups.
+- Backup restore writes directly into the active storage location, including connected local folder libraries.
+- Chunked SHA-256 hashing for large files to avoid loading entire files into memory at once.
+- Local HTML files opened via `file://` do not persist folder handles across sessions; reselect the library folder each session.
+
 ## [3.3.0] - 2026-11-04
 
 ### Added

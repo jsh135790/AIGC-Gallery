@@ -420,6 +420,23 @@
   }
 }
 
+/* 文件夹状态条:写入因未连接被拒时闪一下(LibraryConnectBar.vue)。装饰性的环走 box-shadow,不占 ring */
+@keyframes library-bar-flash {
+  0%,
+  100% {
+    box-shadow: inset 0 0 0 0 transparent;
+  }
+  25% {
+    box-shadow: inset 0 0 0 2px hsl(var(--ring));
+  }
+}
+
+@layer components {
+  .library-bar-flash {
+    animation: library-bar-flash 0.9s ease-out 1;
+  }
+}
+
 /* .stagger-item 唯一在用的关键帧;其余开合动画已交给 tw-animate-css */
 @keyframes slideInFromBottom {
   from {

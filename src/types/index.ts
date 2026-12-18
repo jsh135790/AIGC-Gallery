@@ -7,8 +7,8 @@ export interface Artist {
   category: string
   rating: number
   tags: string[]
-  images: Blob[]
-  thumbnails: string[]
+  /** 样图的内容哈希,指向 `media` 表(v4 起原图不再存在行里)。多值索引,用于判断媒体是否仍被引用 */
+  mediaHashes: string[]
   isFavorite: boolean
   /** 敏感内容标记,隐私遮挡据此判断(见 usePrivacyMode)。非索引字段,旧数据缺省即 false,无需升 schema 也无需回填 */
   nsfw?: boolean
@@ -65,8 +65,8 @@ export interface AIGCImage {
   id?: number
   folderId: number | null
   filename: string
-  imageData: Blob
-  thumbnail: Blob
+  /** 原图的内容哈希(SHA-256),指向 `media` 表;原图与缩略图都在那里,行里只留引用 */
+  mediaHash: string
   /** 原图像素宽高(非索引字段,旧数据缺省,由 backfillImageDims 回填;无需升 Dexie schema 版本) */
   width?: number
   height?: number
@@ -88,6 +88,35 @@ export interface AIGCImage {
   nsfw?: boolean
   createdAt: Date
   updatedAt: Date
+}
+
+/**
+ * 一份媒体(原图 / 画师样图),按内容哈希寻址,画师与图库可能共用同一份。
+ * 缩略图永远在这里(未连接文件夹时也要能显示网格);原图只在浏览器模式下存在 `blob` 里,
+ * 文件夹模式下原图在 `media/<前两位>/<hash>.<ext>`,这一列留空。
+ */
+export interface MediaRecord {
+  hash: string
+  /** 原 Blob 的 MIME,恢复/下载时原样还原(可能为空串) */
+  type: string
+  size: number
+  /** 按魔数识别的扩展名,决定文件夹里的文件名 */
+  ext: string
+  /** 来自 File 时保留,备份恢复时还原成 File */
+  name?: string
+  lastModified?: number
+  thumb: Blob
+  blob?: Blob
+}
+
+/** v3 之前的行形状,只给升级迁移和 v1 备份读取用 */
+export interface LegacyImageFields {
+  imageData?: Blob
+  thumbnail?: Blob
+}
+export interface LegacyArtistFields {
+  images?: Blob[]
+  thumbnails?: string[]
 }
 
 export interface AIGCFolder {

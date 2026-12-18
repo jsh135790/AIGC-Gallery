@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { ref, computed } from 'vue'
+import { ref, computed, watch } from 'vue'
+import { useAboutRequest } from '@/composables/useAboutDialog'
 import { useRoute, useRouter } from 'vue-router'
 import { Palette, Images, Wrench, Github, Info, MessageCircle, Sparkle, Settings, HardDrive, User, FileText, PenTool, Tags, Copy, Check, ExternalLink, GitBranch, RefreshCw, Shield, ShieldCheck, ShieldOff, EyeOff, Keyboard } from 'lucide-vue-next'
 import { Button } from '@/components/ui/button'
@@ -39,6 +40,12 @@ const dialogOpen = computed({ get: () => aboutOpen.value, set: (open: boolean) =
   if (open || !preventClose.value) aboutOpen.value = open
 } })
 const aboutTab = ref('settings')
+// 别处请求打开某个 tab(见 useAboutDialog.ts)
+watch(useAboutRequest(), next => {
+  if (!next) return
+  aboutTab.value = next.tab
+  aboutOpen.value = true
+})
 const { t } = useI18n()
 const { blurEnabled, toggleBlur } = useBlurEffect()
 const { autoFillName, autoFillPrefix, customPrefix, canTogglePrefix, canEditPrefix, toggleAutoFillName, toggleAutoFillPrefix } = useArtistSettings()

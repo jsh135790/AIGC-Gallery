@@ -75,6 +75,14 @@ export interface ParamRow {
 
 const session = ref<EditorSession | null>(null)
 
+/**
+ * 换了库(切换、迁移、从文件夹重建)之后,编辑中的 id 在新库里是另一张图:
+ * 解除绑定,编辑内容留着但只能导出,不能再「回写图库」—— 否则会覆盖别的图。
+ */
+export function detachEditorFromLibrary() {
+  if (session.value?.id !== undefined) session.value = { ...session.value, id: undefined }
+}
+
 function cloneParameterValue(value: unknown): unknown {
   if (Array.isArray(value)) {
     return value.map(cloneParameterValue)

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, computed, watch, onUnmounted } from 'vue'
+import { computed } from 'vue'
 import { Heart, Copy, Eye } from 'lucide-vue-next'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
@@ -9,6 +9,7 @@ import PrivacyVeil from '@/components/common/PrivacyVeil.vue'
 import { useI18n } from '@/composables/useI18n'
 import { usePrivacyMode } from '@/composables/usePrivacyMode'
 import { useCopyFeedback } from '@/composables/useCopyFeedback'
+import { useMediaUrl } from '@/composables/useMediaUrl'
 import type { Artist } from '@/types'
 
 const props = defineProps<{
@@ -22,7 +23,8 @@ const emit = defineEmits<{
 }>()
 
 const { t, translateCategory } = useI18n()
-const thumbnailUrl = ref<string | null>(null)
+// 卡片用缩略图(样图原图在文件夹模式下可能还没授权);保存新样图后哈希变化,URL 跟着换
+const { url: thumbnailUrl } = useMediaUrl(() => props.artist.mediaHashes[0])
 const { copiedKey, copy } = useCopyFeedback()
 
 // 遮挡范围含卡片上那行 prompt(画师串里也可能有露骨 tag);复制照常可用 —— 剪贴板不在屏幕上
@@ -30,28 +32,6 @@ const privacy = usePrivacyMode()
 const revealKey = computed(() => `artist:${props.artist.id}`)
 const masked = computed(() => privacy.isMasked(revealKey.value, props.artist.nsfw))
 const showNsfwChip = computed(() => privacy.level.value === 'off' && props.artist.nsfw === true)
-
-// Watch for changes in artist.images and regenerate thumbnail URL
-watch(() => props.artist.images, (newImages) => {
-  // Revoke old URL to prevent memory leak
-  if (thumbnailUrl.value) {
-    URL.revokeObjectURL(thumbnailUrl.value)
-  }
-
-  // Generate new URL if images exist
-  if (newImages && newImages.length > 0) {
-    thumbnailUrl.value = URL.createObjectURL(newImages[0])
-  } else {
-    thumbnailUrl.value = null
-  }
-}, { immediate: true })
-
-// Clean up on unmount
-onUnmounted(() => {
-  if (thumbnailUrl.value) {
-    URL.revokeObjectURL(thumbnailUrl.value)
-  }
-})
 
 const translatedCategory = computed(() => translateCategory(props.artist.category))
 

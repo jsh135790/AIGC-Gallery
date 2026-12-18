@@ -69,6 +69,11 @@ async function probeStealthCopy(blob: Blob, metadata: ParsedMetadata): Promise<S
 }
 
 const session = ref<InspectorSession | null>(null)
+
+/** 换了库:解除与图库行的关联(回跳、回补都按 id 找行,新库里同一个 id 是另一张图) */
+export function detachInspectorFromLibrary() {
+  if (session.value?.imageId !== undefined) session.value = { ...session.value, imageId: undefined }
+}
 const loading = ref(false)
 
 /** 解析并计时。临时 object URL 的生死由 parseBlobMetadata 自己管 */

@@ -2,6 +2,7 @@
 import { computed, ref, watch, onUnmounted } from 'vue'
 import { FileSearch, X, Layers, ChevronDown, ChevronRight, Users, TriangleAlert } from 'lucide-vue-next'
 import { useAigcStore } from '@/stores/aigcStore'
+import { getOriginal } from '@/lib/library/runtime'
 import { useI18n } from '@/composables/useI18n'
 import { useToast } from '@/composables/useToast'
 import { usePrivacyMode } from '@/composables/usePrivacyMode'
@@ -139,12 +140,19 @@ const { isDragOver, dropHandlers } = useFileDrop(
 /** 从全库扫描结果跳进单图检查 */
 async function handleInspectFromLibrary(imageId: number) {
   const image = store.images.find(item => item.id === imageId)
-  if (!image?.imageData) {
+  if (!image?.mediaHash) {
+    toast.error(t('inspector.imageMissing'))
+    return
+  }
+  let blob: Blob
+  try {
+    blob = await getOriginal(image.mediaHash)
+  } catch {
     toast.error(t('inspector.imageMissing'))
     return
   }
   try {
-    await inspect({ blob: image.imageData, filename: image.filename, imageId })
+    await inspect({ blob, filename: image.filename, imageId })
     mode.value = 'single'
   } catch {
     toast.error(t('inspector.parseFailed'))

@@ -4,7 +4,24 @@ import { db, stripProxy } from '@/lib/db'
 import { parseImageMetadata } from '@/lib/parser'
 import { DERIVED_FIELDS } from '@/lib/parser/fields'
 import { libraryCoordinator, LibraryAccessError } from '@/lib/storage/coordination'
+import {
+  addMissingMedia, findImagesByHash, materializeMedia, prepareMedia, releaseUnreferenced, removeReleased,
+  type PreparedMedia,
+} from '@/lib/library/media'
+import { getOriginal, getThumbnail, librarySession, originals } from '@/lib/library/runtime'
 import type { AIGCImage, AIGCFolder, Tag, SortOrder, FolderNavItem, ImageSource, ParsedMetadata } from '@/types'
+
+/** 一张待导入的图:行内容 + 已算好哈希的媒体(哈希、缩略图在锁外算好) */
+export interface ImageImport {
+  draft: Omit<AIGCImage, 'id' | 'createdAt' | 'updatedAt' | 'mediaHash'>
+  media: PreparedMedia
+}
+
+/** 按内容哈希判定的重复导入:`existing` 是图库里已有的那张;同一批里重复的为 null */
+export interface DuplicateImport {
+  filename: string
+  existing: { id: number; folderId: number | null; filename: string } | null
+}
 
 /** 扫描能发现的问题种类。每一种都对应一条已知的丢数据路径 */
 export type MetadataIssueKind =
@@ -51,12 +68,18 @@ export const useAigcStore = defineStore('aigc', () => {
   const isLoading = ref(false)
   let imageMutationQueue: Promise<void> = Promise.resolve()
 
-  function enqueueImageMutation<T>(operation: () => Promise<T>): Promise<T> {
-    return libraryCoordinator.write(() => {
+  /**
+   * 用户发起的写入先确认文件夹可写(文件夹模式下可能当场弹授权,所以这一步要在点击的
+   * 同步路径上,前面不能有 await);background = 载入、补尺寸这类程序自己发起的写入,
+   * 不弹授权,由调用方自己看 canWriteInBackground() 决定写不写。
+   */
+  function enqueueImageMutation<T>(operation: () => Promise<T>, { background = false } = {}): Promise<T> {
+    const ready = background ? Promise.resolve() : librarySession.ensureWritable()
+    return ready.then(() => libraryCoordinator.write(() => {
       const result = imageMutationQueue.then(operation)
       imageMutationQueue = result.then(() => undefined, () => undefined)
       return result
-    })
+    }))
   }
 
   // ===== View mode (grid / masonry), persisted =====
@@ -172,7 +195,8 @@ export const useAigcStore = defineStore('aigc', () => {
         storedTags.length !== actualCounts.size ||
         storedTags.some(tag => actualCounts.get(tag.name) !== tag.count)
 
-      if (needsReconciliation) {
+      // 文件夹没连上时不修:修了也写不回去,等连上后下一次载入再修
+      if (needsReconciliation && librarySession.canWriteInBackground()) {
         const existingByName = new Map(storedTags.map(tag => [tag.name, tag]))
         for (const tag of storedTags) {
           const actualCount = actualCounts.get(tag.name)
@@ -205,13 +229,27 @@ export const useAigcStore = defineStore('aigc', () => {
         images.value = reconciled.storedImages
         folders.value = flds
         tags.value = reconciled.storedTags
+        loadedOnce = true
       } finally {
         isLoading.value = false
       }
       // Fire-and-forget: backfill dimensions for rows imported before width/height existed
       void backfillImageDims()
-    })
+    }, { background: true })
   }
+
+  /*
+   * 工作副本被整体换掉(从文件夹重建、切换库、迁移模式)后内存里的行全部过期:
+   * 载入过的就重新载入一次。补尺寸也要对新库重跑。
+   */
+  let loadedOnce = false
+  watch(librarySession.generation, () => {
+    if (!loadedOnce) return
+    dimsBackfillStarted = false
+    selectedFolderId.value = 'all'
+    selectedTags.value = []
+    void loadAll().catch(error => console.error('[AIGC] Reload after library change failed:', error))
+  })
 
   // ===== Dimension backfill (for masonry) =====
   let dimsBackfillStarted = false
@@ -233,7 +271,10 @@ export const useAigcStore = defineStore('aigc', () => {
       const batch: { img: AIGCImage; width: number; height: number }[] = []
       for (const img of missing.slice(start, start + DIMS_BACKFILL_BATCH)) {
         try {
-          const bitmap = await createImageBitmap(img.thumbnail || img.imageData)
+          // 缩略图在 media 表里;原图在文件夹模式下可能还没授权,量比例用缩略图就够
+          const thumb = await getThumbnail(img.mediaHash)
+          if (!thumb) continue
+          const bitmap = await createImageBitmap(thumb)
           const { width, height } = bitmap
           bitmap.close()
           if (width && height) batch.push({ img, width, height })
@@ -243,6 +284,15 @@ export const useAigcStore = defineStore('aigc', () => {
       }
       if (!batch.length) continue
 
+      // 文件夹没连上:只补内存(瀑布流照样排得对),不写库,下次连上后再补
+      if (!librarySession.canWriteInBackground()) {
+        for (const { img, width, height } of batch) {
+          img.width = width
+          img.height = height
+        }
+        continue
+      }
+
       try {
         // Patch database + memory (non-indexed fields, no schema bump needed)
         await enqueueImageMutation(async () => {
@@ -251,7 +301,7 @@ export const useAigcStore = defineStore('aigc', () => {
             img.width = width
             img.height = height
           }
-        })
+        }, { background: true })
       } catch (error) {
         if (error instanceof LibraryAccessError) break
         // 这一批写失败就不回写内存,继续下一批
@@ -336,13 +386,13 @@ export const useAigcStore = defineStore('aigc', () => {
   async function scanMetadataIntegrity(
     onProgress?: (done: number, total: number) => void
   ): Promise<MetadataScanResult> {
-    const rows = images.value.filter(img => img.id !== undefined && img.imageData)
+    const rows = images.value.filter(img => img.id !== undefined && img.mediaHash)
     const findings: MetadataScanFinding[] = []
 
     for (let i = 0; i < rows.length; i++) {
       const img = rows[i]
       try {
-        const finding = diffRow(img, await reparse(img.imageData))
+        const finding = diffRow(img, await reparse(await getOriginal(img.mediaHash)))
         if (finding) findings.push(finding)
       } catch {
         // 单行解析失败不该中断整次扫描
@@ -368,9 +418,11 @@ export const useAigcStore = defineStore('aigc', () => {
     imageIds?: number[],
     onProgress?: (done: number, total: number) => void
   ): Promise<{ updated: number; failed: number }> {
+    // 第一次写入在第一张图重解析之后,那时点击的用户激活可能已过期;授权请求放在最前面
+    await librarySession.ensureWritable()
     const wanted = imageIds ? new Set(imageIds) : null
     const rows = images.value.filter(
-      img => img.id !== undefined && img.imageData && (!wanted || wanted.has(img.id))
+      img => img.id !== undefined && img.mediaHash && (!wanted || wanted.has(img.id))
     )
     let updated = 0
     let failed = 0
@@ -378,7 +430,7 @@ export const useAigcStore = defineStore('aigc', () => {
     for (let i = 0; i < rows.length; i++) {
       const img = rows[i]
       try {
-        const parsed = await reparse(img.imageData)
+        const parsed = await reparse(await getOriginal(img.mediaHash))
         const patch: Partial<AIGCImage> = {}
 
         const nextParams = { ...(img.parameters ?? {}) }
@@ -480,16 +532,38 @@ export const useAigcStore = defineStore('aigc', () => {
   }
 
   // ===== Image CRUD =====
-  function addImages(imageDrafts: Array<Omit<AIGCImage, 'id' | 'createdAt' | 'updatedAt'>>): Promise<number[]> {
+  /**
+   * 导入。按内容哈希去重:图库里已有同一份字节的图跳过并报给调用方(提示「已在库中」),
+   * 同一批里重复的只留第一张。调用方通常已经预先查过一遍以省掉解析,这里在锁里
+   * 再查一次 —— 另一个标签页可能刚导入了同一张。
+   */
+  function addImages(items: ImageImport[]): Promise<{ ids: number[]; duplicates: DuplicateImport[] }> {
     return enqueueImageMutation(async () => {
-      if (imageDrafts.length === 0) return []
+      if (items.length === 0) return { ids: [], duplicates: [] }
+
+      const existing = await findImagesByHash(db, items.map(item => item.media.record.hash))
+      const duplicates: DuplicateImport[] = []
+      const kept: ImageImport[] = []
+      const seen = new Set<string>()
+      for (const item of items) {
+        const hash = item.media.record.hash
+        const inLibrary = existing.get(hash)
+        if (inLibrary || seen.has(hash)) {
+          duplicates.push({ filename: item.draft.filename, existing: inLibrary ?? null })
+          continue
+        }
+        seen.add(hash)
+        kept.push(item)
+      }
+      if (!kept.length) return { ids: [], duplicates }
 
       const now = new Date()
-      const records = imageDrafts.map(image => {
-        const clean = stripProxy(image as Record<string, unknown>)
+      const records = kept.map(({ draft, media }) => {
+        const clean = stripProxy(draft as Record<string, unknown>)
         return {
           ...clean,
-          tags: uniqueTagNames(image.tags),
+          mediaHash: media.record.hash,
+          tags: uniqueTagNames(draft.tags),
           createdAt: now,
           updatedAt: now,
         } as AIGCImage
@@ -497,9 +571,13 @@ export const useAigcStore = defineStore('aigc', () => {
       const tagDeltas = new Map<string, number>()
       for (const record of records) addTagDelta(tagDeltas, record.tags, 1)
 
+      // 原图先落盘(文件夹模式在这里写文件),media 行与图片行再在同一个事务里一起进库
+      const mediaRecords = await materializeMedia(db, originals(), kept.map(item => item.media))
+
       let ids: number[] = []
       let updatedTags: Tag[] = []
-      await db.transaction('rw', db.aigcImages, db.tags, async () => {
+      await db.transaction('rw', db.aigcImages, db.tags, db.media, async () => {
+        await addMissingMedia(db, mediaRecords)
         const addedKeys = await db.aigcImages.bulkAdd(records, { allKeys: true })
         ids = addedKeys.map(id => {
           if (id === undefined) throw new Error('Dexie did not return an image ID')
@@ -511,7 +589,7 @@ export const useAigcStore = defineStore('aigc', () => {
 
       images.value = [...images.value, ...records.map((record, index) => ({ ...record, id: ids[index] }))]
       tags.value = updatedTags
-      return ids
+      return { ids, duplicates }
     })
   }
 
@@ -528,9 +606,11 @@ export const useAigcStore = defineStore('aigc', () => {
       const tagSnapshot = tags.value.map(tag => ({ ...tag }))
       images.value = images.value.filter(image => !uniqueIds.includes(image.id!))
 
+      let released: Awaited<ReturnType<typeof releaseUnreferenced>> = []
       try {
         let updatedTags: Tag[] = []
-        await db.transaction('rw', db.aigcImages, db.tags, async () => {
+        // 带上 artists:画师样图可能与这张图是同一份字节,判断「还有没有人引用」要两边一起看
+        await db.transaction('rw', [db.aigcImages, db.tags, db.artists, db.media], async () => {
           const deletedImages = await db.aigcImages.bulkGet(uniqueIds)
           const existingIds = deletedImages.flatMap(image => image?.id ?? [])
           const tagDeltas = new Map<string, number>()
@@ -540,6 +620,7 @@ export const useAigcStore = defineStore('aigc', () => {
 
           if (existingIds.length > 0) await db.aigcImages.bulkDelete(existingIds)
           await applyTagDeltas(tagDeltas, 'auto')
+          released = await releaseUnreferenced(db, deletedImages.flatMap(image => image?.mediaHash ?? []))
           updatedTags = await db.tags.toArray()
         })
         tags.value = updatedTags
@@ -548,10 +629,54 @@ export const useAigcStore = defineStore('aigc', () => {
         tags.value = tagSnapshot
         throw error
       }
+      // 行已提交;文件夹模式在这里删盘上的原图(浏览器模式原图随 media 行已经没了)
+      await removeReleased(originals(), released)
     })
   }
 
-  function updateImage(id: number, data: Partial<AIGCImage>) {
+  /**
+   * 编辑器写回:换掉这张图的原图(新字节 = 新哈希),同时更新解析出的元数据字段。
+   * 像素没变,缩略图沿用旧的;旧那份媒体没人引用了才删。
+   */
+  async function replaceImageOriginal(id: number, blob: Blob, data: Partial<Omit<AIGCImage, 'mediaHash' | 'tags'>>) {
+    const image = images.value.find(item => item.id === id)
+    if (!image) throw new Error(`Image ${id} is not loaded`)
+    // 授权请求要赶在哈希这类慢活之前(用户激活会过期)
+    await librarySession.ensureWritable()
+    // 哈希在锁外算;旧缩略图也在这里取好
+    const media = await prepareMedia(db, blob, { thumbnail: await getThumbnail(image.mediaHash) })
+
+    return enqueueImageMutation(async () => {
+      const clean = stripProxy(data as Record<string, unknown>)
+      const now = new Date()
+      const oldHash = image.mediaHash
+      const snapshot = { ...image }
+      /*
+       * 文字字段照常先改内存;哈希等提交后再换 —— 卡片一看到新哈希就去 media 表取缩略图,
+       * 那时新 media 行还没提交,取空了就一直空着。旧哈希的缩略图 URL 在此之前照常可用。
+       */
+      Object.assign(image, clean, { updatedAt: now })
+
+      let released: Awaited<ReturnType<typeof releaseUnreferenced>> = []
+      try {
+        const mediaRecords = await materializeMedia(db, originals(), [media])
+        await db.transaction('rw', [db.aigcImages, db.artists, db.media], async () => {
+          await addMissingMedia(db, mediaRecords)
+          const updated = await db.aigcImages.update(id, { ...clean, mediaHash: media.record.hash, updatedAt: now })
+          if (!updated) throw new Error(`Image ${id} no longer exists`)
+          if (oldHash !== media.record.hash) released = await releaseUnreferenced(db, [oldHash])
+        })
+      } catch (error) {
+        Object.assign(image, snapshot)
+        throw error
+      }
+      image.mediaHash = media.record.hash
+      await removeReleased(originals(), released)
+    })
+  }
+
+  /** 改行字段。换原图(mediaHash)只能走 replaceImageOriginal —— 这里改哈希会绕过媒体的引用计数 */
+  function updateImage(id: number, data: Partial<Omit<AIGCImage, 'mediaHash'>>) {
     return enqueueImageMutation(async () => {
       const clean = stripProxy(data as Record<string, unknown>)
       const now = new Date()
@@ -566,7 +691,7 @@ export const useAigcStore = defineStore('aigc', () => {
       try {
         let updatedTags: Tag[] | undefined
         await db.transaction('rw', db.aigcImages, db.tags, async () => {
-          // 旧行只在改标签时需要(算 tag 增量);别的字段更新不必多读一次含 Blob 的整行
+          // 旧行只在改标签时需要(算 tag 增量)
           const storedImage = hasTags ? await db.aigcImages.get(id) : undefined
           const updated = await db.aigcImages.update(id, { ...clean, updatedAt: now })
           if (updated && hasTags && storedImage) {
@@ -744,6 +869,7 @@ export const useAigcStore = defineStore('aigc', () => {
     deleteImage,
     deleteImages,
     updateImage,
+    replaceImageOriginal,
     toggleImageFavorite,
     moveImagesToFolder,
     setImagesNsfw,

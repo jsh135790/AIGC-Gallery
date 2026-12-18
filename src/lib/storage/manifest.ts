@@ -18,16 +18,17 @@ export interface BackupManifestV1 {
   complete: true
   files: BackupFile[]
   tables: {
-    artists: (Dated<Omit<Artist, 'images'>> & { images: string[] })[]
+    // v1 清单是旧的行形状:原图以文件路径挂在行上,没有 media 表和哈希引用
+    artists: (Dated<Omit<Artist, 'mediaHashes'>> & { images: string[]; thumbnails: string[] })[]
     artistPages: Dated<ArtistPage>[]
-    aigcImages: (Dated<Omit<AIGCImage, 'imageData' | 'thumbnail'>> & { imageData: string; thumbnail: string })[]
+    aigcImages: (Dated<Omit<AIGCImage, 'mediaHash'>> & { imageData: string; thumbnail: string })[]
     aigcFolders: Dated<AIGCFolder>[]
     tags: (Tag & { id: number })[]
   }
   settings: BackupSettings
 }
 
-export type BackupErrorCode = 'invalid-backup' | 'unsupported-version' | 'missing-file' | 'checksum-mismatch' | 'not-empty' | 'backup-changed' | 'directory-exists'
+export type BackupErrorCode = 'invalid-backup' | 'unsupported-version' | 'missing-file' | 'checksum-mismatch' | 'not-empty' | 'backup-changed' | 'directory-exists' | 'live-library'
 export class BackupError extends Error {
   constructor(public code: BackupErrorCode, public details: string[] = []) {
     super([code, ...details].join(': '))

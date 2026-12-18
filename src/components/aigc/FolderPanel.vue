@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { requireLibraryChoice } from '@/composables/useLibraryAccess'
 import { ref } from 'vue'
 import {
   Images, Inbox, Heart, Folder, FolderPlus,
@@ -52,6 +53,8 @@ function selectFolder(item: FolderNavItem) {
 }
 
 function openNewFolder() {
+  // 空库还没选存储方式:先选
+  if (!requireLibraryChoice()) return
   editingFolderId.value = null
   newFolderName.value = ''
   newFolderColor.value = DEFAULT_SWATCH

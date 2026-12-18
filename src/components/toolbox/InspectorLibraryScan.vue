@@ -9,6 +9,7 @@ import {
 import { useI18n } from '@/composables/useI18n'
 import { useToast } from '@/composables/useToast'
 import { usePrivacyMode } from '@/composables/usePrivacyMode'
+import { getThumbnail, librarySession } from '@/lib/library/runtime'
 import { Button } from '@/components/ui/button'
 import SectionLabel from '@/components/common/SectionLabel.vue'
 
@@ -32,6 +33,8 @@ const scanning = ref(false)
 const backfilling = ref(false)
 const progress = ref({ done: 0, total: 0 })
 const result = ref<MetadataScanResult | null>(null)
+// 换了库:扫描结果按 id 指向旧库的行,回补会落到别的图上
+watch(librarySession.generation, () => { result.value = null; filter.value = null })
 /** 按问题类型筛选。单选,再点一次取消 */
 const filter = ref<MetadataIssueKind | null>(null)
 
@@ -79,17 +82,26 @@ function toggleFilter(kind: MetadataIssueKind) {
  * (blob URL 生命周期是这个仓库的老坑)。用库里存的缩略图,不碰原图 blob。
  */
 const thumbUrls = ref(new Map<number, string>())
-watch(result, next => {
+// 缩略图要异步从 media 表取;结果变化很快时只认最后一次,URL 在所有 await 之后才创建,过期的一次不留 URL
+let thumbToken = 0
+watch(result, async next => {
+  const token = ++thumbToken
   const ids = new Set((next?.findings ?? []).map(finding => finding.imageId))
+  const blobs = new Map<number, Blob>()
+  for (const id of ids) {
+    if (thumbUrls.value.has(id)) continue
+    const hash = store.images.find(image => image.id === id)?.mediaHash
+    const thumbnail = hash ? await getThumbnail(hash).catch(() => undefined) : undefined
+    if (thumbnail) blobs.set(id, thumbnail)
+  }
+  if (token !== thumbToken) return
+
   const urls = new Map<number, string>()
   for (const id of ids) {
     const existing = thumbUrls.value.get(id)
-    if (existing) {
-      urls.set(id, existing)
-      continue
-    }
-    const thumbnail = store.images.find(image => image.id === id)?.thumbnail
-    if (thumbnail) urls.set(id, URL.createObjectURL(thumbnail))
+    const blob = blobs.get(id)
+    if (existing) urls.set(id, existing)
+    else if (blob) urls.set(id, URL.createObjectURL(blob))
   }
   for (const [id, url] of thumbUrls.value) {
     if (!ids.has(id)) URL.revokeObjectURL(url)
@@ -98,6 +110,7 @@ watch(result, next => {
 })
 
 onUnmounted(() => {
+  thumbToken++
   for (const url of thumbUrls.value.values()) URL.revokeObjectURL(url)
 })
 

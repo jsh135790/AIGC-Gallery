@@ -19,7 +19,8 @@ import PrivacyVeil from '@/components/common/PrivacyVeil.vue'
 import { useI18n } from '@/composables/useI18n'
 import { usePrivacyMode } from '@/composables/usePrivacyMode'
 import { useArtistSettings } from '@/composables/useArtistSettings'
-import { useArtistStore } from '@/stores/artistStore'
+import { useArtistStore, type ArtistDraft, type ArtistMediaInput } from '@/stores/artistStore'
+import { getOriginal, getThumbnail } from '@/lib/library/runtime'
 import type { Artist } from '@/types'
 import { DEFAULT_SWATCH } from '@/lib/colors'
 
@@ -30,7 +31,7 @@ const props = defineProps<{
 
 const emit = defineEmits<{
   'update:open': [value: boolean]
-  save: [data: Omit<Artist, 'id' | 'createdAt' | 'updatedAt' | 'pageId'> & { pageId?: number | null }]
+  save: [data: ArtistDraft]
   delete: [id: number]
 }>()
 
@@ -44,8 +45,8 @@ const form = reactive({
   category: '其他' as string,
   rating: 0,
   tags: [] as string[],
-  images: [] as Blob[],
-  thumbnails: [] as string[],
+  /** 已有样图是哈希字符串,新选的是 Blob,保存时交给 store 统一处理 */
+  media: [] as ArtistMediaInput,
   isFavorite: false,
   nsfw: false,
   pageId: null as number | null,
@@ -101,9 +102,27 @@ function commitCustom() {
   customMode.value = false
 }
 
+let previewToken = 0
 function revokePreviews() {
+  previewToken++
   imagePreviews.value.forEach(url => URL.revokeObjectURL(url))
   imagePreviews.value = []
+}
+
+/**
+ * 已有样图从媒体库取:先要原图(面板里显示得比卡片大),拿不到(文件夹模式未授权)就用缩略图。
+ * 取的过程是异步的,期间面板可能已经换了画师或关掉,用 token 丢弃过期结果。
+ */
+async function loadExistingPreviews(hashes: string[]) {
+  const token = ++previewToken
+  const urls: string[] = []
+  for (const hash of hashes) {
+    let blob: Blob | undefined
+    try { blob = await getOriginal(hash) } catch { blob = await getThumbnail(hash).catch(() => undefined) }
+    if (token !== previewToken) { urls.forEach(url => URL.revokeObjectURL(url)); return }
+    urls.push(blob ? URL.createObjectURL(blob) : '')
+  }
+  imagePreviews.value = urls
 }
 
 /*
@@ -126,15 +145,12 @@ watch([() => props.editArtist, () => props.open], ([artist, isOpen]) => {
     form.category = artist.category
     form.rating = artist.rating
     form.tags = [...artist.tags]
-    form.images = [...artist.images]
+    form.media = [...artist.mediaHashes]
     form.isFavorite = artist.isFavorite
     form.nsfw = artist.nsfw === true
     form.pageId = artist.pageId ?? store.selectedPageId
 
-    // Generate preview URLs for existing images
-    if (artist.images && artist.images.length > 0) {
-      imagePreviews.value = artist.images.map(blob => URL.createObjectURL(blob))
-    }
+    if (artist.mediaHashes.length > 0) void loadExistingPreviews([...artist.mediaHashes])
   } else if (isOpen && !artist) {
     // Opening for new artist
     resetForm()
@@ -148,8 +164,7 @@ function resetForm() {
   form.category = '其他'
   form.rating = 0
   form.tags = []
-  form.images = []
-  form.thumbnails = []
+  form.media = []
   form.isFavorite = false
   form.nsfw = false
   form.pageId = store.selectedPageId
@@ -162,7 +177,7 @@ function handleFiles(files: File[]) {
   const file = files[0]
   if (!file) return
   revokePreviews()
-  form.images = [file]
+  form.media = [file]
   imagePreviews.value = [URL.createObjectURL(file)]
 
   if (!props.editArtist && autoFillName.value && !form.name.trim()) {
@@ -175,8 +190,8 @@ function handleFiles(files: File[]) {
 }
 
 function removeImage(index: number) {
-  form.images.splice(index, 1)
-  URL.revokeObjectURL(imagePreviews.value[index])
+  form.media.splice(index, 1)
+  if (imagePreviews.value[index]) URL.revokeObjectURL(imagePreviews.value[index])
   imagePreviews.value.splice(index, 1)
 }
 
@@ -202,8 +217,7 @@ function save() {
     category: raw.category,
     rating: raw.rating,
     tags: [...raw.tags],
-    images: Array.from(raw.images),
-    thumbnails: [...raw.thumbnails],
+    media: Array.from(raw.media),
     isFavorite: raw.isFavorite,
     nsfw: raw.nsfw,
     pageId: raw.pageId,
@@ -372,15 +386,15 @@ function onOpenChange(v: boolean) {
       <div class="space-y-2">
         <label class="block text-sm font-medium">{{ t('artist.sampleImage') }}</label>
         <DropZone
-          v-if="imagePreviews.length === 0"
+          v-if="form.media.length === 0"
           @files="handleFiles"
           :multiple="false"
           :label="t('artist.addSampleImage')"
           :sublabel="t('artist.sampleImageHint')"
         />
-        <div v-if="imagePreviews.length" class="pt-2">
+        <div v-if="form.media.length" class="pt-2">
           <div class="group relative aspect-3/4 max-w-[200px] overflow-hidden rounded-lg border">
-            <img :src="imagePreviews[0]" class="h-full w-full object-cover [--privacy-blur:28px]" :class="masked && 'privacy-mask'" />
+            <img v-if="imagePreviews[0]" :src="imagePreviews[0]" class="h-full w-full object-cover [--privacy-blur:28px]" :class="masked && 'privacy-mask'" />
             <button
               v-if="masked"
               type="button"

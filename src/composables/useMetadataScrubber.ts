@@ -12,6 +12,7 @@ import { dedupeNames, keepName, neutralName } from '@/lib/scrubber/naming'
 import { downloadBlob } from '@/lib/download'
 import { parseImageMetadata } from '@/lib/parser'
 import type { AIGCImage, ImageSource } from '@/types'
+import { getOriginal, getThumbnail } from '@/lib/library/runtime'
 
 /*
  * 元数据清除的会话态。与 useMetadataEditor 同构:模块级单例,切工具 / 跳路由都不丢。
@@ -53,6 +54,11 @@ export interface FieldOption extends ScrubField {
 }
 
 const items = ref<ScrubItem[]>([])
+
+/** 换了库:imageId 在新库里是另一张图,遮挡判断改用条目自己带的 nsfw */
+export function detachScrubberFromLibrary() {
+  for (const item of items.value) item.imageId = undefined
+}
 const preset = ref<ScrubPreset>('strip-all')
 /** 自定义模式下要删除的字段 id */
 const customRemove = ref<Set<string>>(new Set())
@@ -210,12 +216,16 @@ export function useMetadataScrubber() {
   const loadLibraryImages = async (rows: AIGCImage[]) => {
     const made = await Promise.all(
       rows
-        .filter(row => row.imageData)
-        .map(row => makeItem(row.imageData, row.filename, {
-          imageId: row.id,
-          nsfw: row.nsfw,
-          preview: row.thumbnail ?? row.imageData,
-        }))
+        .filter(row => row.mediaHash)
+        .map(async row => {
+          // 原图取不到(文件夹未连接)就整批失败,交给调用方提示 —— 不能悄悄少几张
+          const blob = await getOriginal(row.mediaHash)
+          return makeItem(blob, row.filename, {
+            imageId: row.id,
+            nsfw: row.nsfw,
+            preview: (await getThumbnail(row.mediaHash)) ?? blob,
+          })
+        })
     )
     items.value = made
   }

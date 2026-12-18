@@ -1,9 +1,10 @@
 <script setup lang="ts">
-import { ref, computed, onMounted, onUnmounted } from 'vue'
+import { computed } from 'vue'
 import { Heart, Check } from 'lucide-vue-next'
 import { Button } from '@/components/ui/button'
 import PrivacyVeil from '@/components/common/PrivacyVeil.vue'
 import { usePrivacyMode } from '@/composables/usePrivacyMode'
+import { useMediaUrl } from '@/composables/useMediaUrl'
 import type { AIGCImage } from '@/types'
 
 const props = withDefaults(defineProps<{
@@ -22,26 +23,14 @@ const emit = defineEmits<{
   select: [id: number]
 }>()
 
-const thumbnailUrl = ref<string>('')
+// 缩略图在 media 表里;哈希变了(编辑器写回换了原图)自动换新 URL
+const { url: thumbnailUrl } = useMediaUrl(() => props.image.mediaHash)
 
 const privacy = usePrivacyMode()
 const revealKey = computed(() => `aigc:${props.image.id}`)
 const masked = computed(() => privacy.isMasked(revealKey.value, props.image.nsfw))
 // 角标只在「关闭」档出现:遮挡档下被遮本身就是标记,全遮档下再露角标等于告诉旁人哪几张是
 const showNsfwChip = computed(() => privacy.level.value === 'off' && props.image.nsfw === true)
-
-onMounted(() => {
-  const blob = props.image.thumbnail || props.image.imageData
-  if (blob) {
-    thumbnailUrl.value = URL.createObjectURL(blob)
-  }
-})
-
-onUnmounted(() => {
-  if (thumbnailUrl.value) {
-    URL.revokeObjectURL(thumbnailUrl.value)
-  }
-})
 
 const sourceLabel: Record<string, string> = {
   sd: 'SD',

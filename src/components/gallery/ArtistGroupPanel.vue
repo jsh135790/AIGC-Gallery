@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { requireLibraryChoice } from '@/composables/useLibraryAccess'
 import { ref, computed } from 'vue'
 import {
   Plus, MoreHorizontal, Pencil, Trash2, ArrowUp, ArrowDown,
@@ -40,6 +41,8 @@ const formName = ref('')
 const formColor = ref<string>(DEFAULT_SWATCH)
 
 function openNew() {
+  // 空库还没选存储方式:先选
+  if (!requireLibraryChoice()) return
   editingPageId.value = null
   formName.value = ''
   formColor.value = DEFAULT_SWATCH

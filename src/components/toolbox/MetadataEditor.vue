@@ -483,13 +483,13 @@ async function handleWriteBack() {
     const reparsed = await parseImageMetadata(
       new File([blob], current.filename, { type: CONTAINER_MIME[current.container] })
     )
-    await aigcStore.updateImage(Number(current.id), {
+    // 新字节 = 新哈希:换原图走专门的入口,旧那份媒体没人引用了才删
+    await aigcStore.replaceImageOriginal(Number(current.id), blob, {
       prompt: reparsed.prompt,
       negativePrompt: reparsed.negativePrompt,
       parameters: reparsed.parameters,
       rawMetadata: reparsed.rawText,
       v4Data: reparsed.v4Data,
-      imageData: blob,
     })
     current.blob = blob
     /*

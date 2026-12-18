@@ -3,11 +3,37 @@ import { ref, computed, watch } from 'vue'
 import { db, stripProxy } from '@/lib/db'
 import { DEFAULT_SWATCH } from '@/lib/colors'
 import { coordinatedWrite } from '@/lib/storage/coordination'
+import { librarySession } from '@/lib/library/runtime'
+import { bootstrapArtistPage } from '@/lib/library/bootstrap'
+import {
+  addMissingMedia, materializeMedia, prepareMedia, releaseUnreferenced, removeReleased,
+  type PreparedMedia,
+} from '@/lib/library/media'
+import { originals, thumbnailer } from '@/lib/library/runtime'
 import { ARTIST_CATEGORIES } from '@/types'
-import type { Artist, ArtistPage, SortOrder } from '@/types'
+import type { Artist, ArtistPage, MediaRecord, SortOrder } from '@/types'
+
+/**
+ * 保存画师时的样图清单,按显示顺序:字符串是已在库里的媒体哈希(保留),Blob 是新选的文件。
+ * 表单不必知道哈希怎么算,store 在这里把新文件变成媒体。
+ */
+export type ArtistMediaInput = (string | Blob)[]
+export type ArtistDraft = Omit<Artist, 'id' | 'createdAt' | 'updatedAt' | 'pageId' | 'mediaHashes'> & {
+  pageId?: number | null
+  media: ArtistMediaInput
+}
 
 const DEFAULT_PAGE_COLOR = DEFAULT_SWATCH
 const SELECTED_PAGE_KEY = 'artistGallery.selectedPageId'
+
+/**
+ * 用户发起的写入:先确认文件夹可写(文件夹模式下可能当场弹授权),再排进跨标签页写锁。
+ * ensureWritable 必须是第一个调用 —— 授权请求要赶在点击的用户激活过期之前。
+ */
+function userWrite<A extends unknown[], R>(operation: (...args: A) => Promise<R>) {
+  const write = coordinatedWrite(operation)
+  return (...args: A) => librarySession.ensureWritable().then(() => write(...args))
+}
 
 export const useArtistStore = defineStore('artist', () => {
   const artists = ref<Artist[]>([])
@@ -120,17 +146,9 @@ export const useArtistStore = defineStore('artist', () => {
     const loaded = await db.transaction('rw', db.artistPages, async () => {
       let stored = await db.artistPages.toArray()
       let createdId: number | null = null
-      if (stored.length === 0) {
-        const now = new Date()
-        createdId = (await db.artistPages.add({
-          name: '默认分组',
-          isBootstrap: true,
-          color: DEFAULT_PAGE_COLOR,
-          icon: 'Folder',
-          sortOrder: 0,
-          createdAt: now,
-          updatedAt: now,
-        })) as number
+      // 文件夹库建库时就带着默认分组;没连上文件夹时不补建(补了也写不回去)
+      if (stored.length === 0 && librarySession.canWriteInBackground()) {
+        createdId = (await db.artistPages.add(bootstrapArtistPage())) as number
         stored = await db.artistPages.toArray()
       }
       return { stored, createdId: createdId ?? null }
@@ -263,6 +281,12 @@ export const useArtistStore = defineStore('artist', () => {
 
   // ===== Artists =====
 
+  // 工作副本被整体换掉(从文件夹重建、切换库、迁移模式)后,载入过的就重新载入
+  let loadedOnce = false
+  watch(librarySession.generation, () => {
+    if (loadedOnce) void coordinatedWrite(loadAll)().catch(error => console.error('[Artist] Reload after library change failed:', error))
+  })
+
   async function loadArtists() {
     artists.value = await db.artists.toArray()
   }
@@ -273,6 +297,7 @@ export const useArtistStore = defineStore('artist', () => {
     try {
       await loadPages()
       await loadArtists()
+      loadedOnce = true
 
       // Restore last-selected page if still valid, otherwise pick the first.
       const stored = (() => {
@@ -297,7 +322,10 @@ export const useArtistStore = defineStore('artist', () => {
             a.pageId = fallbackId
             a.updatedAt = now
           }
-          await db.artists.bulkUpdate(orphans.map(a => ({ key: a.id!, changes: { pageId: fallbackId, updatedAt: now } })))
+          // 文件夹没连上时只修内存,写不回去的改动不落库
+          if (librarySession.canWriteInBackground()) {
+            await db.artists.bulkUpdate(orphans.map(a => ({ key: a.id!, changes: { pageId: fallbackId, updatedAt: now } })))
+          }
         }
       }
     } finally {
@@ -305,50 +333,82 @@ export const useArtistStore = defineStore('artist', () => {
     }
   }
 
-  async function addArtist(
-    artist: Omit<Artist, 'id' | 'createdAt' | 'updatedAt' | 'pageId'> & { pageId?: number | null }
-  ) {
+  /**
+   * 把表单给的样图清单变成哈希列表。画师样图一次只有一两张,哈希和缩略图直接在写锁里算,
+   * 不像图库导入那样拆到锁外。
+   */
+  async function resolveMedia(input: ArtistMediaInput) {
+    const prepared: PreparedMedia[] = []
+    const hashes: string[] = []
+    for (const item of input) {
+      if (typeof item === 'string') { hashes.push(item); continue }
+      const media = await prepareMedia(db, item, { thumbnailer })
+      prepared.push(media)
+      hashes.push(media.record.hash)
+    }
+    return { hashes, records: await materializeMedia(db, originals(), prepared) }
+  }
+
+  async function addArtist(artist: ArtistDraft) {
     const now = new Date()
-    const clean = stripProxy(artist as Record<string, unknown>)
+    const { media, ...fields } = artist
+    const clean = stripProxy(fields as Record<string, unknown>)
     const targetPageId = (artist.pageId ?? selectedPageId.value) ?? sortedPages.value[0]?.id ?? null
-    const row = { ...clean, pageId: targetPageId, createdAt: now, updatedAt: now } as Artist
-    const id = await db.artists.add(row)
-    // 直接把写入的行推进内存,不再整表重读(重读会把所有画师连原图 Blob 一起再拉一遍)
+    const { hashes, records } = await resolveMedia(media)
+    const row = { ...clean, mediaHashes: hashes, pageId: targetPageId, createdAt: now, updatedAt: now } as Artist
+    const id = await db.transaction('rw', db.artists, db.media, async () => {
+      await addMissingMedia(db, records)
+      return db.artists.add(row)
+    })
+    // 直接把写入的行推进内存,不再整表重读
     artists.value.push({ ...row, id })
     return id
   }
 
-  async function updateArtist(id: number, data: Partial<Artist>) {
-    const clean = stripProxy(data)
+  async function updateArtist(id: number, data: Partial<ArtistDraft>) {
+    const { media, ...fields } = data
+    const clean = stripProxy(fields as Record<string, unknown>) as Partial<Artist>
     const now = new Date()
+    const resolved = media ? await resolveMedia(media) : undefined
+    const changes: Partial<Artist> = { ...clean, ...(resolved ? { mediaHashes: resolved.hashes } : {}), updatedAt: now }
 
     const artist = artists.value.find(a => a.id === id)
-    // 浅拷贝够用:images 是整体替换而不是原地改,恢复引用即可回到原样
     const snapshot = artist ? { ...artist } : undefined
-    if (artist) {
-      if (clean.images) {
-        artist.images = Array.from(clean.images)
-      }
-      Object.assign(artist, { ...clean, updatedAt: now })
-    }
+    // 文字字段先改内存;样图哈希等提交后再换 —— 卡片看到新哈希就去取缩略图,提交前取不到
+    if (artist) Object.assign(artist, { ...clean, updatedAt: now })
 
+    let released: MediaRecord[] = []
     try {
-      await db.artists.update(id, { ...clean, updatedAt: now })
+      await db.transaction('rw', [db.artists, db.aigcImages, db.media], async () => {
+        const previous = resolved ? (await db.artists.get(id))?.mediaHashes ?? [] : []
+        await addMissingMedia(db, resolved?.records ?? [])
+        await db.artists.update(id, changes)
+        if (resolved) released = await releaseUnreferenced(db, previous.filter(hash => !resolved.hashes.includes(hash)))
+      })
     } catch (error) {
       if (artist && snapshot) Object.assign(artist, snapshot)
       throw error
     }
+    if (artist && resolved) artist.mediaHashes = resolved.hashes
+    await removeReleased(originals(), released)
   }
 
   async function deleteArtist(id: number) {
     const snapshot = artists.value.slice()
     artists.value = artists.value.filter(a => a.id !== id)
+    let released: MediaRecord[] = []
     try {
-      await db.artists.delete(id)
+      // 样图可能与图库里某张图是同一份字节,引用判断要连 aigcImages 一起看
+      await db.transaction('rw', [db.artists, db.aigcImages, db.media], async () => {
+        const hashes = (await db.artists.get(id))?.mediaHashes ?? []
+        await db.artists.delete(id)
+        released = await releaseUnreferenced(db, hashes)
+      })
     } catch (error) {
       artists.value = snapshot
       throw error
     }
+    await removeReleased(originals(), released)
   }
 
   async function toggleFavorite(id: number) {
@@ -383,7 +443,7 @@ export const useArtistStore = defineStore('artist', () => {
     const items = selectedPageId.value == null
       ? artists.value
       : artists.value.filter(a => a.pageId === selectedPageId.value)
-    const exportData = items.map(({ id, images, thumbnails, pageId, ...rest }) => ({ ...rest }))
+    const exportData = items.map(({ id, mediaHashes, pageId, ...rest }) => ({ ...rest }))
     const currentPageName = selectedPageId.value != null
       ? pageById.get(selectedPageId.value)?.name ?? null
       : null
@@ -415,8 +475,8 @@ export const useArtistStore = defineStore('artist', () => {
       category: item.category || '其他',
       rating: item.rating || 0,
       tags: item.tags || [],
-      images: [],
-      thumbnails: [],
+      // 空数组也要写:升级检查靠「是不是数组」判断这一行搬没搬过
+      mediaHashes: [],
       isFavorite: item.isFavorite ?? false,
       nsfw: item.nsfw === true,
       pageId: targetPageId,
@@ -448,19 +508,20 @@ export const useArtistStore = defineStore('artist', () => {
     categories,
     categoryOptions,
     // pages
+    // 载入不要求文件夹可写(未授权也能浏览);其余都是用户发起的写入
     loadAll: coordinatedWrite(loadAll),
-    addPage: coordinatedWrite(addPage),
-    updatePage: coordinatedWrite(updatePage),
-    deletePage: coordinatedWrite(deletePage),
-    movePageUp: coordinatedWrite(movePageUp),
-    movePageDown: coordinatedWrite(movePageDown),
+    addPage: userWrite(addPage),
+    updatePage: userWrite(updatePage),
+    deletePage: userWrite(deletePage),
+    movePageUp: userWrite(movePageUp),
+    movePageDown: userWrite(movePageDown),
     // artists
-    addArtist: coordinatedWrite(addArtist),
-    updateArtist: coordinatedWrite(updateArtist),
-    deleteArtist: coordinatedWrite(deleteArtist),
-    toggleFavorite: coordinatedWrite(toggleFavorite),
+    addArtist: userWrite(addArtist),
+    updateArtist: userWrite(updateArtist),
+    deleteArtist: userWrite(deleteArtist),
+    toggleFavorite: userWrite(toggleFavorite),
     // import/export
     exportCurrentPage,
-    importArtists: coordinatedWrite(importArtists),
+    importArtists: userWrite(importArtists),
   }
 })

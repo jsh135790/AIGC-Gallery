@@ -234,7 +234,7 @@ export async function parseBlobMetadata(blob: Blob): Promise<ParsedMetadata> {
  * Also reports the original image dimensions (already in hand in onload).
  */
 export async function generateThumbnail(
-  file: File,
+  file: Blob,
   maxWidth = 400
 ): Promise<{ blob: Blob; width: number; height: number }> {
   return new Promise((resolve, reject) => {

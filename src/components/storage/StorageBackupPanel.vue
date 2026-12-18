@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button'
 import { useI18n } from '@/composables/useI18n'
 import { useBackup } from '@/composables/useBackup'
 import { useStorageStatus } from '@/composables/useStorageStatus'
+import LibraryStoragePanel from './LibraryStoragePanel.vue'
 
 const { t } = useI18n()
 const { status, refresh, requestPersistence } = useStorageStatus()
@@ -19,15 +20,8 @@ const percentage = computed(() => status.value.usage !== null && status.value.qu
 const progressPercent = computed(() => progress.value?.total ? Math.round(progress.value.done / progress.value.total * 100) : 0)
 const summary = computed(() => {
   if (!inspected.value) return null
-  const { manifest } = inspected.value
-  return {
-    createdAt: new Date(manifest.createdAt).toLocaleString(),
-    images: manifest.tables.aigcImages.length,
-    artists: manifest.tables.artists.length,
-    pages: manifest.tables.artistPages.length,
-    folders: manifest.tables.aigcFolders.length,
-    bytes: manifest.files.reduce((sum, file) => sum + file.size, 0),
-  }
+  const { summary: info } = inspected.value
+  return { ...info, createdAt: new Date(info.createdAt).toLocaleString() }
 })
 function size(value: number | null) {
   if (value === null) return '—'
@@ -40,6 +34,8 @@ onMounted(() => { refreshHistory(); void refresh() })
 
 <template>
   <div class="space-y-5 text-sm">
+    <LibraryStoragePanel />
+
     <section class="rounded-lg border bg-muted/30 p-4 space-y-3">
       <div class="flex flex-col items-start justify-between gap-3 sm:flex-row sm:items-center">
         <div class="flex items-center gap-2 font-medium">
