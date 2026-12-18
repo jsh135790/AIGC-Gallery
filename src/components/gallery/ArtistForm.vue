@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, reactive, watch, toRaw, onUnmounted } from 'vue'
-import { Plus, X, Trash2, Eye, EyeOff } from 'lucide-vue-next'
+import { Plus, X, Trash2, Eye, EyeOff, Workflow } from 'lucide-vue-next'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Badge } from '@/components/ui/badge'
@@ -18,6 +18,7 @@ import StarRating from '@/components/common/StarRating.vue'
 import PrivacyVeil from '@/components/common/PrivacyVeil.vue'
 import { useI18n } from '@/composables/useI18n'
 import { usePrivacyMode } from '@/composables/usePrivacyMode'
+import { useAddToCanvas } from '@/composables/useAddToCanvas'
 import { useArtistSettings } from '@/composables/useArtistSettings'
 import { useArtistStore, type ArtistDraft, type ArtistMediaInput } from '@/stores/artistStore'
 import { getOriginal, getThumbnail } from '@/lib/library/runtime'
@@ -225,6 +226,9 @@ function save() {
   emit('update:open', false)
   resetForm()
 }
+
+// 加的是库里已保存的这位画师;表单里没保存的改动不影响画布(节点只存 id)
+const { addToCanvas } = useAddToCanvas()
 
 function handleDelete() {
   if (props.editArtist?.id) {
@@ -435,11 +439,23 @@ function onOpenChange(v: boolean) {
           v-if="editArtist"
           variant="destructive"
           size="sm"
-          class="mr-auto gap-1.5"
+          class="gap-1.5"
           @click="handleDelete"
         >
           <Trash2 class="h-4 w-4" />
           {{ t('artist.deleteArtist') }}
+        </Button>
+        <!-- 只放图标:面板宽 480,英文下「删除 / 加到画布 / 取消 / 保存」四个带字按钮会溢出 -->
+        <Button
+          v-if="editArtist?.id"
+          variant="outline"
+          size="icon"
+          class="h-9 w-9 shrink-0"
+          :title="t('canvas.addToCanvas')"
+          :aria-label="t('canvas.addToCanvas')"
+          @click="addToCanvas([{ kind: 'artist', id: editArtist.id }])"
+        >
+          <Workflow class="h-4 w-4" />
         </Button>
         <Button variant="outline" class="ml-auto" @click="onOpenChange(false)">{{ t('common.cancel') }}</Button>
         <Button

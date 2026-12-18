@@ -2,7 +2,7 @@
 import { ref, watch, computed } from 'vue'
 import { useRouter } from 'vue-router'
 import {
-  Heart, Trash2, Tag, Maximize2, Edit, FileSearch, EyeOff, Eraser,
+  Heart, Trash2, Tag, Maximize2, Edit, FileSearch, EyeOff, Eraser, Workflow,
 } from 'lucide-vue-next'
 import { useAigcStore } from '@/stores/aigcStore'
 import { useToast } from '@/composables/useToast'
@@ -11,6 +11,7 @@ import { editableContainer, useMetadataEditor } from '@/composables/useMetadataE
 import { useMetadataInspector } from '@/composables/useMetadataInspector'
 import { useMetadataScrubber } from '@/composables/useMetadataScrubber'
 import { usePrivacyMode } from '@/composables/usePrivacyMode'
+import { useAddToCanvas } from '@/composables/useAddToCanvas'
 import { parseBlobMetadata } from '@/lib/parser'
 import { getOriginal } from '@/lib/library/runtime'
 import { useMediaUrl } from '@/composables/useMediaUrl'
@@ -61,6 +62,7 @@ const busy = ref(false)
  * 遮着的时候点预览 = 揭开,不开灯箱 —— 灯箱只对已揭开的图开放。
  */
 const privacy = usePrivacyMode()
+const { addToCanvas } = useAddToCanvas()
 const revealKey = computed(() => `aigc:${props.image?.id}`)
 const masked = computed(() => !!props.image && privacy.isMasked(revealKey.value, props.image.nsfw))
 
@@ -375,6 +377,15 @@ async function handleScrubMetadata() {
         >
           <Eraser class="h-4 w-4" />
           {{ t('detail.scrubMetadata') }}
+        </Button>
+        <Button
+          variant="outline"
+          size="sm"
+          class="w-full gap-2"
+          @click="addToCanvas([{ kind: 'image', id: image.id! }])"
+        >
+          <Workflow class="h-4 w-4" />
+          {{ t('canvas.addToCanvas') }}
         </Button>
         <Button
           variant="destructive"

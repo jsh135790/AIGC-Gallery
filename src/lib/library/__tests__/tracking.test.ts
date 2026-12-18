@@ -39,6 +39,10 @@ describe('dirty tracking middleware', () => {
     await db.dirty.clear()
     await db.aigcFolders.clear()
     expect(await dirtyKeys()).toEqual(['aigcFolders:*'])
+
+    await db.dirty.clear()
+    const canvas = await db.canvases.add({ name: '画布', nodes: [], createdAt: stamp, updatedAt: stamp })
+    expect(await dirtyKeys()).toEqual([`canvases:${canvas}`])
   })
 
   it('rolls back the record together with the row when the transaction fails', async () => {

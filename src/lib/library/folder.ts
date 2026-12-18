@@ -18,7 +18,11 @@ import { isSha256 } from './hash'
 export const MARKER_FILE = 'aigc-gallery-library.json'
 export const LIBRARY_FORMAT = 'aigc-gallery-library'
 export const LIBRARY_VERSION = 2
-export const RECORD_TABLES = ['artistPages', 'aigcFolders', 'artists', 'aigcImages'] as const
+/*
+ * 画布排在最后:它引用画师与图片的 id。随 4.0.0 首发,所以没升 LIBRARY_VERSION;
+ * 若推迟到已发布的格式之后再加,旧版会静默丢掉 records/canvases/,必须升版本号。
+ */
+export const RECORD_TABLES = ['artistPages', 'aigcFolders', 'artists', 'aigcImages', 'canvases'] as const
 export type RecordTable = typeof RECORD_TABLES[number]
 
 export interface LibraryMarker {

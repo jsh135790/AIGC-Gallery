@@ -4,6 +4,7 @@ import { forgetAllReveals } from './usePrivacyMode'
 import { detachEditorFromLibrary } from './useMetadataEditor'
 import { detachInspectorFromLibrary } from './useMetadataInspector'
 import { detachScrubberFromLibrary } from './useMetadataScrubber'
+import { forgetCanvasLocalState } from '@/stores/canvasStore'
 import { FolderError } from '@/lib/library/folder'
 import { MigrationError, type MigrationOptions, type MigrationProgress } from '@/lib/library/migrate'
 import type { PermissionedDirectory } from '@/lib/library/session'
@@ -35,6 +36,7 @@ watch(librarySession.generation, () => {
   detachEditorFromLibrary()
   detachInspectorFromLibrary()
   detachScrubberFromLibrary()
+  forgetCanvasLocalState()
 })
 
 /** 选择页弹窗(空库首次写入被拦下时打开) */

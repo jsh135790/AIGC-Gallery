@@ -12,7 +12,7 @@ import type { DBCore, DBCoreMutateRequest, DBCoreMutateResponse, DBCoreTransacti
  * 所以多记(事务回滚了但记账也一起回滚)、重复记都无害。
  */
 
-export const TRACKED_TABLES = new Set(['artists', 'artistPages', 'aigcImages', 'aigcFolders', 'tags', 'media'])
+export const TRACKED_TABLES = new Set(['artists', 'artistPages', 'aigcImages', 'aigcFolders', 'tags', 'media', 'canvases'])
 export const DIRTY_TABLE = 'dirty'
 /** 整表都要对一遍(clear / 范围删除时拿不到具体键) */
 export const WHOLE_TABLE = '*'

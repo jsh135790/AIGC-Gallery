@@ -9,6 +9,7 @@ import {
   type PreparedMedia,
 } from '@/lib/library/media'
 import { getOriginal, getThumbnail, librarySession, originals } from '@/lib/library/runtime'
+import { notifyCanvasesRewritten, tombstoneReferences } from '@/lib/canvas/references'
 import type { AIGCImage, AIGCFolder, Tag, SortOrder, FolderNavItem, ImageSource, ParsedMetadata } from '@/types'
 
 /** 一张待导入的图:行内容 + 已算好哈希的媒体(哈希、缩略图在锁外算好) */
@@ -607,10 +608,12 @@ export const useAigcStore = defineStore('aigc', () => {
       images.value = images.value.filter(image => !uniqueIds.includes(image.id!))
 
       let released: Awaited<ReturnType<typeof releaseUnreferenced>> = []
+      let rewritten: Awaited<ReturnType<typeof tombstoneReferences>> = []
       try {
         let updatedTags: Tag[] = []
-        // 带上 artists:画师样图可能与这张图是同一份字节,判断「还有没有人引用」要两边一起看
-        await db.transaction('rw', [db.aigcImages, db.tags, db.artists, db.media], async () => {
+        // 带上 artists:画师样图可能与这张图是同一份字节,判断「还有没有人引用」要两边一起看。
+        // 带上 canvases:画布上引用这些图的节点在同一事务里改成墓碑,交出 id
+        await db.transaction('rw', [db.aigcImages, db.tags, db.artists, db.media, db.canvases], async () => {
           const deletedImages = await db.aigcImages.bulkGet(uniqueIds)
           const existingIds = deletedImages.flatMap(image => image?.id ?? [])
           const tagDeltas = new Map<string, number>()
@@ -621,6 +624,7 @@ export const useAigcStore = defineStore('aigc', () => {
           if (existingIds.length > 0) await db.aigcImages.bulkDelete(existingIds)
           await applyTagDeltas(tagDeltas, 'auto')
           released = await releaseUnreferenced(db, deletedImages.flatMap(image => image?.mediaHash ?? []))
+          rewritten = await tombstoneReferences(db, 'image', new Map(deletedImages.flatMap(image => image ? [[image.id!, image.filename] as const] : [])))
           updatedTags = await db.tags.toArray()
         })
         tags.value = updatedTags
@@ -629,6 +633,7 @@ export const useAigcStore = defineStore('aigc', () => {
         tags.value = tagSnapshot
         throw error
       }
+      notifyCanvasesRewritten(rewritten)
       // 行已提交;文件夹模式在这里删盘上的原图(浏览器模式原图随 media 行已经没了)
       await removeReleased(originals(), released)
     })

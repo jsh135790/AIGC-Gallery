@@ -1,6 +1,6 @@
 import type { LibraryDatabase } from '@/lib/db'
 import { DEFAULT_SWATCH } from '@/lib/colors'
-import type { AIGCFolder, AIGCImage, Artist, ArtistPage, LegacyArtistFields, LegacyImageFields, MediaRecord, Tag } from '@/types'
+import type { AIGCFolder, AIGCImage, Artist, ArtistPage, Canvas, LegacyArtistFields, LegacyImageFields, MediaRecord, Tag } from '@/types'
 import {
   addMissingMedia, browserOriginals, materializeMedia, prepareMedia,
   type OriginalsBackend, type PreparedMedia, type Thumbnailer,
@@ -62,10 +62,11 @@ export function isInitialArtistPage(page: ArtistPage) {
 }
 
 export async function assertEmptyLibrary(db: LibraryDatabase) {
-  const [artists, images, folders, tags, pages] = await Promise.all([
-    db.artists.count(), db.aigcImages.count(), db.aigcFolders.count(), db.tags.count(), db.artistPages.toArray(),
+  const [artists, images, folders, tags, canvases, pages] = await Promise.all([
+    db.artists.count(), db.aigcImages.count(), db.aigcFolders.count(), db.tags.count(), db.canvases.count(), db.artistPages.toArray(),
   ])
-  if (artists || images || folders || tags || pages.length > 1 || (pages.length === 1 && !isInitialArtistPage(pages[0]))) {
+  // 只有便签的画布也是用户数据;恢复会按原 id 写回画布,跟现有的撞号
+  if (artists || images || folders || tags || canvases || pages.length > 1 || (pages.length === 1 && !isInitialArtistPage(pages[0]))) {
     throw new BackupError('not-empty')
   }
 }
@@ -99,6 +100,8 @@ interface ImportPlan {
   aigcFolders: AIGCFolder[]
   artists: Artist[]
   aigcImages: AIGCImage[]
+  /** v1 备份没有画布;v2 快照早于画布的也没有(读出来是空数组) */
+  canvases: Canvas[]
   /** v1 清单带标签 id,保留它;v2 只有名称与类型 */
   tags: (TagInfo & { id?: number })[]
   media: PreparedMedia[]
@@ -108,7 +111,7 @@ interface ImportPlan {
 interface LibraryRead {
   createdAt: string
   settings: BackupSettings
-  records: { artists: Artist[]; artistPages: ArtistPage[]; aigcImages: AIGCImage[]; aigcFolders: AIGCFolder[]; tags: Tag[]; media: MediaRecord[] }
+  records: { artists: Artist[]; artistPages: ArtistPage[]; aigcImages: AIGCImage[]; aigcFolders: AIGCFolder[]; canvases: Canvas[]; tags: Tag[]; media: MediaRecord[] }
 }
 
 /** 原图可能很大,并发少一点;记录都是小 JSON,并发写才快(单文件约 60 ms,见第 0 步实测) */
@@ -127,11 +130,12 @@ function snapshotReadError(error: unknown) {
 function countsOf(contents: Record<RecordTable | 'media', unknown[]>): SnapshotCounts {
   return {
     artistPages: contents.artistPages.length, aigcFolders: contents.aigcFolders.length,
-    artists: contents.artists.length, aigcImages: contents.aigcImages.length, media: contents.media.length,
+    artists: contents.artists.length, aigcImages: contents.aigcImages.length, canvases: contents.canvases.length,
+    media: contents.media.length,
   }
 }
 
-/** 对数:与导出时记下的条数不一致的表,报成「目录 (实际/应有)」 */
+/** 对数:与导出时记下的条数不一致的表,报成「目录 (实际/应有)」。只对导出时记了数的表(早于画布的快照没有 canvases) */
 function shortTables(actual: SnapshotCounts, expected: SnapshotCounts) {
   return (Object.keys(expected) as (keyof SnapshotCounts)[])
     .filter(key => actual[key] !== expected[key])
@@ -152,7 +156,7 @@ export class BackupService {
   }
 
   private tables() {
-    return [this.db.artists, this.db.artistPages, this.db.aigcImages, this.db.aigcFolders, this.db.tags]
+    return [this.db.artists, this.db.artistPages, this.db.aigcImages, this.db.aigcFolders, this.db.tags, this.db.canvases]
   }
 
   // ===== 导出 =====
@@ -163,11 +167,11 @@ export class BackupService {
       options.onProgress?.({ phase: 'snapshot', done: 0, total: 0, bytesDone: 0, bytesTotal: 0 })
       const settings = readSettings(this.storage)
       const records = await this.db.transaction('r', [...this.tables(), this.db.media], async () => {
-        const [artists, artistPages, aigcImages, aigcFolders, tags, media] = await Promise.all([
-          this.db.artists.toArray(), this.db.artistPages.toArray(), this.db.aigcImages.toArray(), this.db.aigcFolders.toArray(), this.db.tags.toArray(),
-          this.db.media.toArray(),
+        const [artists, artistPages, aigcImages, aigcFolders, canvases, tags, media] = await Promise.all([
+          this.db.artists.toArray(), this.db.artistPages.toArray(), this.db.aigcImages.toArray(), this.db.aigcFolders.toArray(),
+          this.db.canvases.toArray(), this.db.tags.toArray(), this.db.media.toArray(),
         ])
-        return { artists, artistPages, aigcImages, aigcFolders, tags, media }
+        return { artists, artistPages, aigcImages, aigcFolders, canvases, tags, media }
       })
       return { createdAt, settings, records }
     }
@@ -226,7 +230,7 @@ export class BackupService {
     // 只导出有行引用的媒体
     const used = new Set([...artists.flatMap(row => row.mediaHashes), ...aigcImages.map(row => row.mediaHash)])
     const entries = [...media.values()].filter(entry => used.has(entry.info.hash))
-    const tables: Record<RecordTable, { id?: number }[]> = { artistPages: records.artistPages, aigcFolders: records.aigcFolders, artists, aigcImages }
+    const tables: Record<RecordTable, { id?: number }[]> = { artistPages: records.artistPages, aigcFolders: records.aigcFolders, artists, aigcImages, canvases: records.canvases }
     const counts = countsOf({ ...tables, media: entries })
     signal?.throwIfAborted()
 
@@ -360,7 +364,7 @@ export class BackupService {
 
     const rows = {
       artistPages: sortById(contents.artistPages), aigcFolders: sortById(contents.aigcFolders),
-      artists: sortById(contents.artists), aigcImages: sortById(contents.aigcImages),
+      artists: sortById(contents.artists), aigcImages: sortById(contents.aigcImages), canvases: sortById(contents.canvases),
     }
     const infos = [...contents.media].sort((a, b) => a.hash.localeCompare(b.hash)).map(({ thumb: _thumb, blob: _blob, ...rest }) => rest)
     // 设置逐项校验:不认识或不合法的项保持本机现值,不让一项坏设置拖垮整份恢复
@@ -447,7 +451,7 @@ export class BackupService {
       fingerprint: await hashBlob(new Blob([raw])),
       artistPages: manifest.tables.artistPages.map(reviveDates) as ArtistPage[],
       aigcFolders: manifest.tables.aigcFolders.map(reviveDates) as AIGCFolder[],
-      artists, aigcImages,
+      artists, aigcImages, canvases: [],
       tags: manifest.tables.tags.map(({ id, name, type }) => ({ id, name, type })),
       media: [...media.values()],
       settings: manifest.settings,
@@ -501,7 +505,7 @@ export class BackupService {
         if (!knownNames.has(name)) tags.push({ ...(explicitIds ? { id: nextTagId++ } : {}), name, type: 'auto', count })
       }
 
-      const total = plan.artists.length + plan.aigcImages.length + plan.artistPages.length + plan.aigcFolders.length + tags.length
+      const total = plan.artists.length + plan.aigcImages.length + plan.artistPages.length + plan.aigcFolders.length + plan.canvases.length + tags.length
       let done = 0
       this.coordinator.invalidateBeforeRestore()
       let detachAbort: (() => void) | undefined
@@ -517,6 +521,7 @@ export class BackupService {
           const batches = [
             [this.db.artistPages, plan.artistPages], [this.db.aigcFolders, plan.aigcFolders],
             [this.db.artists, plan.artists], [this.db.aigcImages, plan.aigcImages], [this.db.tags, tags],
+            [this.db.canvases, plan.canvases],
           ] as const
           for (const [table, rows] of batches) {
             for (const row of rows) {

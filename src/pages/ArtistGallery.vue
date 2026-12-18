@@ -139,12 +139,11 @@ function copyPrompt(_prompt: string) {
       <ArtistGroupPanel />
     </template>
 
+    <template #search>
+      <SearchBar v-model="store.searchQuery" :placeholder="t('artist.searchPlaceholder')" class="w-full" />
+    </template>
+
     <template #toolbar>
-      <SearchBar
-        v-model="store.searchQuery"
-        :placeholder="t('artist.searchPlaceholder')"
-        class="w-full max-w-xs"
-      />
       <Select v-model="store.selectedCategory">
         <SelectTrigger class="h-9 w-[120px] shrink-0 cursor-pointer">
           <SelectValue :placeholder="t('artist.allCategories')" />

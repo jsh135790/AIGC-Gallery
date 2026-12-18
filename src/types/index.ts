@@ -137,6 +137,48 @@ export interface Tag {
   count: number
 }
 
+// ===== Canvas Types =====
+
+/** 配方拼串的语法:SD 写 `(串:1.2)`,NovelAI 写 `1.2::串::` */
+export type RecipeSyntax = 'sd' | 'nai'
+
+export interface RecipeInput {
+  /** 画布内画师节点(或其墓碑)的节点 id,不是画师行 id */
+  nodeId: string
+  weight: number
+}
+
+/**
+ * 画布节点。只存库里行的 id,不存哈希、缩略图或 Blob —— 媒体引用计数、备份 used 集合、
+ * 缺文件检查都只看图片与画师两张表,节点要是直接持有哈希,那三处都得跟着改。
+ *
+ * 连线不单独存:输入线来自 `recipe.inputs`,结果线来自 `recipe.results`,
+ * 图的语义只活在配方里,没有第二份数据可以不一致。
+ */
+export type CanvasNode = { id: string; x: number; y: number } & (
+  | { kind: 'artist'; artistId: number }
+  | { kind: 'image'; imageId: number }
+  | { kind: 'recipe'; title: string; syntax: RecipeSyntax; inputs: RecipeInput[]; results: string[] }
+  | { kind: 'note'; text: string; w: number }
+  | { kind: 'region'; title: string; w: number; h: number }
+  /**
+   * 墓碑:库里被删的画师或图片。删行时在同一事务里改写,交出 id ——
+   * 新工作副本从「现存最大 id + 1」重新计数,留着旧 id 的节点会悄悄指向下一张新图。
+   */
+  | { kind: 'gone'; was: 'artist' | 'image'; label: string })
+
+export type CanvasNodeKind = CanvasNode['kind']
+export type CanvasNodeOf<K extends CanvasNodeKind> = Extract<CanvasNode, { kind: K }>
+
+export interface Canvas {
+  id?: number
+  name: string
+  /** 数组顺序即绘制顺序;区域总画在最底层 */
+  nodes: CanvasNode[]
+  createdAt: Date
+  updatedAt: Date
+}
+
 // ===== NovelAI v4 Character Prompt Types =====
 
 export interface NAICharacterCenter {

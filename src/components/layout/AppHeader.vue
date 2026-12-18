@@ -2,7 +2,7 @@
 import { ref, computed, watch } from 'vue'
 import { useAboutRequest } from '@/composables/useAboutDialog'
 import { useRoute, useRouter } from 'vue-router'
-import { Palette, Images, Wrench, Github, Info, MessageCircle, Sparkle, Settings, HardDrive, User, FileText, PenTool, Tags, Copy, Check, ExternalLink, GitBranch, RefreshCw, Shield, ShieldCheck, ShieldOff, EyeOff, Keyboard } from 'lucide-vue-next'
+import { Palette, Images, Wrench, Workflow, Github, Info, MessageCircle, Sparkle, Settings, HardDrive, User, FileText, PenTool, Tags, Copy, Check, ExternalLink, GitBranch, RefreshCw, Shield, ShieldCheck, ShieldOff, EyeOff, Keyboard, Languages, SunMoon } from 'lucide-vue-next'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
@@ -31,6 +31,8 @@ import { useUpdateCheck } from '@/composables/useUpdateCheck'
 import { usePrivacyMode } from '@/composables/usePrivacyMode'
 import ColorSwatchPicker from '@/components/common/ColorSwatchPicker.vue'
 import SegmentedControl from '@/components/common/SegmentedControl.vue'
+import { useThemeStore, type Theme } from '@/stores/themeStore'
+import type { Locale } from '@/composables/useI18n'
 
 const route = useRoute()
 const router = useRouter()
@@ -46,7 +48,8 @@ watch(useAboutRequest(), next => {
   aboutTab.value = next.tab
   aboutOpen.value = true
 })
-const { t } = useI18n()
+const { t, locale, setLocale } = useI18n()
+const themeStore = useThemeStore()
 const { blurEnabled, toggleBlur } = useBlurEffect()
 const { autoFillName, autoFillPrefix, customPrefix, canTogglePrefix, canEditPrefix, toggleAutoFillName, toggleAutoFillPrefix } = useArtistSettings()
 const { autoParseTags, toggleAutoParseTags } = useAigcSettings()
@@ -89,6 +92,7 @@ const navPeek = ref(new Set<string>())
 const navItems = computed(() => [
   { path: '/gallery', label: t('nav.artistGallery'), icon: Palette },
   { path: '/aigc', label: t('nav.aigcManager'), icon: Images },
+  { path: '/canvas', label: t('nav.canvas'), icon: Workflow },
   { path: '/toolbox', label: t('nav.toolbox'), icon: Wrench },
 ])
 
@@ -117,6 +121,20 @@ const accentOptions = computed(() => ACCENT_PRESETS.map(p => ({
 })))
 
 const privacyOptions = computed(() => privacyLevels.map(o => ({ value: o.value, label: t(o.label) })))
+
+/*
+ * 语言、主题在设置里各有一行,桌面端也显示。手机顶栏放不下这两个按钮(< sm 隐藏),设置里是它们唯一的入口。
+ * 语言名不翻译:「中文 / English」各用自己的文字,切到看不懂的语言后才找得回来。
+ */
+const localeOptions = computed(() => [
+  { value: 'zh-CN' as Locale, label: t('language.zh') },
+  { value: 'en' as Locale, label: t('language.en') },
+])
+const themeOptions = computed(() => [
+  { value: 'light' as Theme, label: t('theme.light') },
+  { value: 'dark' as Theme, label: t('theme.dark') },
+  { value: 'system' as Theme, label: t('theme.system') },
+])
 </script>
 
 <template>
@@ -199,18 +217,18 @@ const privacyOptions = computed(() => privacyLevels.map(o => ({ value: o.value, 
           <span class="sr-only">{{ hasUnseenUpdate ? t('update.badge') : t('nav.about') }}</span>
         </Button>
 
-        <!-- Language -->
-        <LanguageToggle />
-
-        <!-- Theme -->
-        <ThemeToggle />
+        <!-- 语言、主题:手机上收进设置 tab 的「全局」,顶栏只留盾牌和 ⓘ。contents 让两枚按钮仍吃外层的 gap -->
+        <div class="hidden sm:contents">
+          <LanguageToggle />
+          <ThemeToggle />
+        </div>
       </div>
     </div>
   </header>
 
   <!-- About Dialog -->
   <Dialog v-model:open="dialogOpen">
-    <DialogContent class="max-w-md w-[calc(100vw-2rem)] max-h-[90dvh] overflow-y-auto p-4 sm:p-6">
+    <DialogContent class="max-w-md w-[calc(100vw-2rem)] max-h-[90dvh] overflow-y-auto scrollbar-none p-4 sm:p-6">
       <DialogHeader>
         <DialogTitle class="text-lg">{{ t('about.title') }}</DialogTitle>
         <DialogDescription>{{ t('about.description') }}</DialogDescription>
@@ -277,6 +295,22 @@ const privacyOptions = computed(() => privacyLevels.map(o => ({ value: o.value, 
                 :aria-label="t('settings.accentColor')"
                 @update:model-value="setAccent"
               />
+            </div>
+
+            <div class="flex items-center justify-between gap-3 rounded-lg px-3 py-2 text-xs sm:text-sm">
+              <div class="flex items-center gap-2">
+                <Languages class="h-3.5 w-3.5 sm:h-4 sm:w-4 text-muted-foreground shrink-0" />
+                <span>{{ t('language.label') }}</span>
+              </div>
+              <SegmentedControl :model-value="locale" :options="localeOptions" :aria-label="t('language.label')" @update:model-value="setLocale" />
+            </div>
+
+            <div class="flex items-center justify-between gap-3 rounded-lg px-3 py-2 text-xs sm:text-sm">
+              <div class="flex items-center gap-2">
+                <SunMoon class="h-3.5 w-3.5 sm:h-4 sm:w-4 text-muted-foreground shrink-0" />
+                <span>{{ t('settings.theme') }}</span>
+              </div>
+              <SegmentedControl :model-value="themeStore.theme" :options="themeOptions" :aria-label="t('settings.theme')" @update:model-value="themeStore.setTheme" />
             </div>
           </div>
 

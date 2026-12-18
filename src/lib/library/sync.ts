@@ -1,5 +1,5 @@
 import type { LibraryDatabase, MetaEntry } from '@/lib/db'
-import type { AIGCFolder, AIGCImage, Artist, ArtistPage, MediaRecord, Tag } from '@/types'
+import type { AIGCFolder, AIGCImage, Artist, ArtistPage, Canvas, MediaRecord, Tag } from '@/types'
 import { EMPTY_THUMB, safeThumbnail, type Thumbnailer } from './media'
 import { mapPool } from './pool'
 import { FolderError, FolderLibrary, RECORD_TABLES, type LibraryMarker, type RecordTable, type TagInfo } from './folder'
@@ -143,6 +143,7 @@ export interface FolderSnapshot {
   aigcFolders: AIGCFolder[]
   artists: Artist[]
   aigcImages: AIGCImage[]
+  canvases: Canvas[]
   media: MediaRecord[]
   tags: TagInfo[]
 }
@@ -214,6 +215,7 @@ export async function readFolderContents(folder: FolderLibrary, options: ReadOpt
     aigcFolders: tables.aigcFolders as AIGCFolder[],
     artists: tables.artists as Artist[],
     aigcImages: tables.aigcImages as AIGCImage[],
+    canvases: tables.canvases as Canvas[],
     media,
     tags: await folder.readTags(),
   }
@@ -233,14 +235,15 @@ export async function replaceWorkingCopy(db: LibraryDatabase, snapshot: FolderSn
   const types = new Map(snapshot.tags.map(tag => [tag.name, tag.type]))
   const tags: Tag[] = [...counts].map(([name, count]) => ({ name, count, type: types.get(name) ?? 'auto' }) as Tag)
 
-  await db.transaction('rw', [db.artists, db.artistPages, db.aigcImages, db.aigcFolders, db.tags, db.media, db.dirty, db.meta], async () => {
-    await Promise.all([db.artists.clear(), db.artistPages.clear(), db.aigcImages.clear(), db.aigcFolders.clear(), db.tags.clear(), db.media.clear()])
+  await db.transaction('rw', [db.artists, db.artistPages, db.aigcImages, db.aigcFolders, db.tags, db.media, db.canvases, db.dirty, db.meta], async () => {
+    await Promise.all([db.artists.clear(), db.artistPages.clear(), db.aigcImages.clear(), db.aigcFolders.clear(), db.tags.clear(), db.media.clear(), db.canvases.clear()])
     await db.artistPages.bulkAdd(snapshot.artistPages)
     await db.aigcFolders.bulkAdd(snapshot.aigcFolders)
     await db.media.bulkAdd(snapshot.media)
     await db.artists.bulkAdd(snapshot.artists)
     await db.aigcImages.bulkAdd(snapshot.aigcImages)
     await db.tags.bulkAdd(tags)
+    await db.canvases.bulkAdd(snapshot.canvases)
     await db.dirty.clear()
     if (meta.length) await db.meta.bulkPut(meta)
   })

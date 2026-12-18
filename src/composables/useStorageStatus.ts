@@ -18,8 +18,8 @@ async function refreshAfterWrites() {
   checkingData = true
   try {
     await controller.refresh()
-    const [artists, images, folders, tags, pages] = await Promise.all([db.artists.count(), db.aigcImages.count(), db.aigcFolders.count(), db.tags.count(), db.artistPages.toArray()])
-    if (artists + images + folders + tags > 0 || pages.length > 1 || pages.some(page => !isInitialArtistPage(page))) {
+    const [artists, images, folders, tags, canvases, pages] = await Promise.all([db.artists.count(), db.aigcImages.count(), db.aigcFolders.count(), db.tags.count(), db.canvases.count(), db.artistPages.toArray()])
+    if (artists + images + folders + tags + canvases > 0 || pages.length > 1 || pages.some(page => !isInitialArtistPage(page))) {
       await controller.request(true)
     }
   } catch {

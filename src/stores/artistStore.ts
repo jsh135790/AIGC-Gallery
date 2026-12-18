@@ -10,6 +10,7 @@ import {
   type PreparedMedia,
 } from '@/lib/library/media'
 import { originals, thumbnailer } from '@/lib/library/runtime'
+import { notifyCanvasesRewritten, tombstoneReferences } from '@/lib/canvas/references'
 import { ARTIST_CATEGORIES } from '@/types'
 import type { Artist, ArtistPage, MediaRecord, SortOrder } from '@/types'
 
@@ -397,17 +398,21 @@ export const useArtistStore = defineStore('artist', () => {
     const snapshot = artists.value.slice()
     artists.value = artists.value.filter(a => a.id !== id)
     let released: MediaRecord[] = []
+    let rewritten: Awaited<ReturnType<typeof tombstoneReferences>> = []
     try {
-      // 样图可能与图库里某张图是同一份字节,引用判断要连 aigcImages 一起看
-      await db.transaction('rw', [db.artists, db.aigcImages, db.media], async () => {
-        const hashes = (await db.artists.get(id))?.mediaHashes ?? []
+      // 样图可能与图库里某张图是同一份字节,引用判断要连 aigcImages 一起看;
+      // 画布上引用这个画师的节点在同一事务里改成墓碑(见 lib/canvas/references.ts)
+      await db.transaction('rw', [db.artists, db.aigcImages, db.media, db.canvases], async () => {
+        const row = await db.artists.get(id)
         await db.artists.delete(id)
-        released = await releaseUnreferenced(db, hashes)
+        released = await releaseUnreferenced(db, row?.mediaHashes ?? [])
+        if (row) rewritten = await tombstoneReferences(db, 'artist', new Map([[id, row.name]]))
       })
     } catch (error) {
       artists.value = snapshot
       throw error
     }
+    notifyCanvasesRewritten(rewritten)
     await removeReleased(originals(), released)
   }
 

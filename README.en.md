@@ -27,6 +27,7 @@ The production build is a self-contained `index.html` that works offline or on a
 | --- | --- |
 | AIGC Library | Drag and drop or import multiple images, filter by folder or tag, search, favorite, delete selections, and switch between grid and masonry views |
 | Artist Gallery | Organize artist prompts into custom groups, save sample images, custom style categories, tags, favorites, and ratings, copy prompts, and import / export records as JSON |
+| Canvas | Place artists and images on a canvas, combine artists in a recipe node with per-artist weights to build a blended artist string in SD or NovelAI syntax, upload the generated results back under the recipe (they are saved to the library), and compare them side by side or with a slider; organize with regions and notes across multiple canvases |
 | Metadata Editor | Edit prompts, negative prompts, generation parameters, and NovelAI v4 character prompts in SD WebUI / NovelAI PNGs; review changes, undo individual edits, export PNGs, or write back to the library |
 | Metadata Inspector | Examine raw metadata entries, parsed fields, and reading diagnostics, including ComfyUI; check library metadata and fill missing information on request |
 | Storage & backup | Store the library in a local folder or in browser storage and migrate between them, back up both libraries to a folder and restore to an empty library, view browser storage usage, and request persistent storage |

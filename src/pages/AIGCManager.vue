@@ -2,18 +2,16 @@
 import { ref, onMounted, computed, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import {
-  ArrowUpDown, Trash2, CheckSquare, X, LayoutGrid, Columns3, Eye, EyeOff, Eraser, Loader2, FolderInput, FolderSync,
+  ArrowUpDown, Trash2, CheckSquare, X, LayoutGrid, Columns3, Eye, EyeOff, Eraser, Loader2, FolderInput, FolderSync, Workflow, MoreHorizontal,
 } from 'lucide-vue-next'
-import { useAigcStore, type DuplicateImport, type ImageImport } from '@/stores/aigcStore'
-import { db } from '@/lib/db'
-import { hashBlob } from '@/lib/library/hash'
-import { findImagesByHash, prepareMedia } from '@/lib/library/media'
-import { useToast } from '@/composables/useToast'
+import { useAigcStore, type DuplicateImport } from '@/stores/aigcStore'
+import { prepareImageImports } from '@/lib/library/import'
+import { liftToastsWhile, useToast } from '@/composables/useToast'
 import { useI18n } from '@/composables/useI18n'
 import { useAigcSettings } from '@/composables/useAigcSettings'
 import { usePrivacyMode } from '@/composables/usePrivacyMode'
 import { useMetadataScrubber } from '@/composables/useMetadataScrubber'
-import { parseImageMetadata, generateThumbnail, getTagsFromPrompt } from '@/lib/parser'
+import { useAddToCanvas } from '@/composables/useAddToCanvas'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -37,7 +35,7 @@ import { useLibraryUpgrade } from '@/lib/library/runtime'
 import { libraryErrorKey, requireLibraryChoice, useLibraryAccess } from '@/composables/useLibraryAccess'
 import { openAboutAt } from '@/composables/useAboutDialog'
 import { directorySupport } from '@/lib/storage/directory'
-import type { AIGCImage, ParsedMetadata } from '@/types'
+import type { AIGCImage } from '@/types'
 
 const store = useAigcStore()
 const toast = useToast()
@@ -57,6 +55,14 @@ const isUploading = ref(false)
 const uploadProgress = ref(0)
 const selectedIds = ref<Set<number>>(new Set())
 const selectMode = ref(false)
+
+/*
+ * 选中图片后的批量操作在内容区底部的浮动条上(AppShell #floating),不进工具栏:
+ * 6 个带字按钮加搜索框,1280 宽的桌面上中英文都放不下,搜索框会被挤成一个图标。
+ * 已选数、全选、删除常驻;其余四项内容区够宽时平铺,窄了收进 ⋯(条所在容器的宽度决定)。
+ */
+const showBatch = computed(() => selectMode.value && selectedIds.value.size > 0)
+liftToastsWhile(() => showBatch.value)
 
 // 首屏交错入场只播一次;筛选/排序变化不重播
 const hasAnimated = ref(false)
@@ -88,24 +94,6 @@ onMounted(load)
 watch(upgradeState, next => {
   if (next === 'done' && loadBlocked) load()
 })
-
-/**
- * 从提示词切出 tag(含 NAI v4 的角色提示词)。
- *
- * 切分规则是"按顶层逗号切",只对 tag 风格提示词成立 —— 自然语言提示词会被切成
- * 一堆句子级"标签"写进库并计入 db.tags,所以是否调用它由设置里的开关决定。
- */
-function collectAutoTags(meta: ParsedMetadata): string[] {
-  const allPrompts: string[] = []
-  if (meta.prompt) allPrompts.push(meta.prompt)
-  if (meta.v4Data) {
-    if (meta.v4Data.basePrompt) allPrompts.push(meta.v4Data.basePrompt)
-    for (const char of meta.v4Data.characters) {
-      if (char.prompt) allPrompts.push(char.prompt)
-    }
-  }
-  return allPrompts.length > 0 ? getTagsFromPrompt(allPrompts.join(', ')) : []
-}
 
 // ===== 文件夹模式:没连上时先把要导入的图攒着 =====
 const { session, mode, needsChoice, connect, generation } = useLibraryAccess()
@@ -170,78 +158,26 @@ async function handleUpload(files: File[]) {
 
   isUploading.value = true
   uploadProgress.value = 0
-  const total = files.length
-  const items: ImageImport[] = []
-  const duplicates: DuplicateImport[] = []
-  const seen = new Set<string>()
-  let failedCount = 0
-  // 进循环前取一次快照:上传中途翻开关不该让同一批图前后不一致
-  const shouldAutoTag = autoParseTags.value
-  const markNsfw = uploadAsNsfw.value
 
   try {
-    for (let i = 0; i < files.length; i++) {
-      const file = files[i]
-      let parseUrl: string | undefined
-      try {
-        const hash = await hashBlob(file)
-        const inLibrary = (await findImagesByHash(db, [hash])).get(hash)
-        if (inLibrary || seen.has(hash)) {
-          duplicates.push({ filename: file.name, existing: inLibrary ?? null })
-          continue
-        }
-        seen.add(hash)
-
-        // Generate thumbnail (also captures original dimensions)
-        const { blob: thumbnail, width, height } = await generateThumbnail(file)
-
-        // Stealth PNG parsing requires a temporary object URL.
-        parseUrl = URL.createObjectURL(file)
-        const meta = await parseImageMetadata(file, parseUrl)
-
-        const tags = shouldAutoTag ? collectAutoTags(meta) : []
-
-        const folderId = typeof store.selectedFolderId === 'number'
-          ? store.selectedFolderId
-          : null
-
-        items.push({
-          media: await prepareMedia(db, file, { hash, thumbnail }),
-          draft: {
-            folderId,
-            filename: file.name,
-            width,
-            height,
-            source: meta.source,
-            prompt: meta.prompt,
-            negativePrompt: meta.negativePrompt,
-            parameters: meta.parameters,
-            rawMetadata: meta.rawText,
-            v4Data: meta.v4Data,
-            // 隐写标记要带上,否则编辑器无从知道"写回不会同步隐藏的那一份"
-            ...(meta.stealth ? { stealth: true } : {}),
-            tags,
-            isFavorite: false,
-            ...(markNsfw ? { nsfw: true } : {}),
-          },
-        })
-      } catch (error) {
-        failedCount += 1
-        console.error(`Failed to process ${file.name}:`, error)
-      } finally {
-        if (parseUrl) URL.revokeObjectURL(parseUrl)
-        uploadProgress.value = Math.round(((i + 1) / total) * 100)
-      }
-    }
+    // 进管线前取一次快照:上传中途翻开关不该让同一批图前后不一致
+    const prepared = await prepareImageImports(files, {
+      folderId: typeof store.selectedFolderId === 'number' ? store.selectedFolderId : null,
+      nsfw: uploadAsNsfw.value,
+      autoTag: autoParseTags.value,
+      onProgress: (done, total) => { uploadProgress.value = Math.round((done / total) * 100) },
+    })
+    const duplicates = prepared.duplicates
+    let failedCount = prepared.failed
 
     let successfulCount = 0
-    if (items.length > 0) {
+    if (prepared.items.length > 0) {
       try {
-        const result = await store.addImages(items)
+        const result = await store.addImages(prepared.items)
         successfulCount = result.ids.length
         duplicates.push(...result.duplicates)
       } catch (error) {
-        failedCount += items.length
+        failedCount += prepared.items.length
         console.error('Failed to save uploaded images:', error)
       }
     }
@@ -341,6 +277,24 @@ async function batchScrub() {
   router.push('/toolbox?tool=metadata-scrubber')
 }
 
+// 加到当前画布后保留选择,同批量标记
+const { addToCanvas } = useAddToCanvas()
+function batchAddToCanvas() {
+  const ids = store.images.flatMap(image => image.id != null && selectedIds.value.has(image.id) ? [image.id] : [])
+  void addToCanvas(ids.map(id => ({ kind: 'image' as const, id })))
+}
+
+// 浮动条上平铺和 ⋯ 菜单里是同一份清单
+const batchActions = computed(() => {
+  const count = selectedIds.value.size
+  return [
+    { key: 'mark', label: t('privacy.batchMark'), icon: EyeOff, run: () => batchSetNsfw(true) },
+    { key: 'unmark', label: t('privacy.batchUnmark'), icon: Eye, run: () => batchSetNsfw(false) },
+    { key: 'scrub', label: t('aigc.scrubSelected', { count: String(count) }), icon: Eraser, run: batchScrub },
+    { key: 'canvas', label: t('canvas.addToCanvasCount', { count }), icon: Workflow, run: batchAddToCanvas },
+  ]
+})
+
 // Reactive current nav label
 const currentFolderLabel = computed(() => {
   const item = store.folderNavItems.find(f => f.id === store.selectedFolderId)
@@ -359,12 +313,8 @@ const currentFolderLabel = computed(() => {
       <FolderPanel />
     </template>
 
-    <template #toolbar>
-      <SearchBar
-        v-model="store.searchQuery"
-        :placeholder="t('aigc.searchPlaceholder')"
-        class="w-full max-w-xs"
-      />
+    <template #search>
+      <SearchBar v-model="store.searchQuery" :placeholder="t('aigc.searchPlaceholder')" class="w-full" />
     </template>
 
     <template #toolbar-end>
@@ -401,29 +351,6 @@ const currentFolderLabel = computed(() => {
         <CheckSquare class="h-3.5 w-3.5" />
         <span class="hidden sm:inline text-xs">{{ selectMode ? t('common.exit') : t('common.select') }}</span>
       </Button>
-
-      <!-- Batch actions -->
-      <template v-if="selectMode && selectedIds.size > 0">
-        <Button variant="outline" size="sm" class="gap-1.5 h-8" @click="selectAll">
-          {{ selectedIds.size === store.filteredImages.length ? t('common.deselectAll') : t('common.selectAll') }}
-        </Button>
-        <Button variant="outline" size="sm" class="gap-1.5 h-8" :title="t('privacy.batchMark')" @click="batchSetNsfw(true)">
-          <EyeOff class="h-3.5 w-3.5" />
-          <span class="hidden sm:inline text-xs">{{ t('privacy.batchMark') }}</span>
-        </Button>
-        <Button variant="outline" size="sm" class="gap-1.5 h-8" :title="t('privacy.batchUnmark')" @click="batchSetNsfw(false)">
-          <Eye class="h-3.5 w-3.5" />
-          <span class="hidden sm:inline text-xs">{{ t('privacy.batchUnmark') }}</span>
-        </Button>
-        <Button variant="outline" size="sm" class="gap-1.5 h-8" :title="t('aigc.scrubSelected', { count: String(selectedIds.size) })" @click="batchScrub">
-          <Eraser class="h-3.5 w-3.5" />
-          <span class="hidden sm:inline text-xs">{{ t('aigc.scrubSelected', { count: String(selectedIds.size) }) }}</span>
-        </Button>
-        <Button variant="destructive" size="sm" class="gap-1.5 h-8" @click="batchDelete">
-          <Trash2 class="h-3.5 w-3.5" />
-          {{ t('aigc.deleteSelected', { count: String(selectedIds.size) }) }}
-        </Button>
-      </template>
 
       <DropdownMenu>
         <DropdownMenuTrigger as-child>
@@ -485,7 +412,7 @@ const currentFolderLabel = computed(() => {
       </div>
     </template>
 
-    <div class="p-4">
+    <div class="p-4" :class="showBatch && 'pb-20'">
       <LibraryUpgradeNotice v-if="upgradeBlocking" />
 
       <!-- Loading -->
@@ -567,6 +494,46 @@ const currentFolderLabel = computed(() => {
         </div>
       </template>
     </div>
+
+    <template #floating>
+      <Transition name="fade">
+        <div v-if="showBatch" class="panel-float pointer-events-auto flex max-w-full items-center gap-1 rounded-full p-1" role="toolbar" :aria-label="t('aigc.selectedCount', { count: String(selectedIds.size) })">
+          <!-- 计数可截断:英文 360px 宽、三位数选中时整条会差几像素,宁截计数也不让「删除」出屏 -->
+          <span class="readout min-w-0 truncate px-3 text-xs">{{ t('aigc.selectedCount', { count: String(selectedIds.size) }) }}</span>
+          <Button variant="ghost" size="sm" class="h-9 px-3 text-xs" @click="selectAll">
+            {{ selectedIds.size === store.filteredImages.length ? t('common.deselectAll') : t('common.selectAll') }}
+          </Button>
+
+          <span class="mx-0.5 h-5 w-px shrink-0 bg-border @max-4xl:hidden" aria-hidden="true" />
+          <div class="flex shrink-0 items-center gap-1 @max-4xl:hidden">
+            <Button v-for="action in batchActions" :key="action.key" variant="ghost" size="sm" class="h-9 gap-1.5 px-3 text-xs" @click="action.run">
+              <component :is="action.icon" class="h-3.5 w-3.5" />
+              {{ action.label }}
+            </Button>
+          </div>
+          <span class="mx-0.5 h-5 w-px shrink-0 bg-border @max-4xl:hidden" aria-hidden="true" />
+
+          <DropdownMenu>
+            <DropdownMenuTrigger as-child>
+              <Button variant="ghost" size="icon" class="h-9 w-9 data-[state=open]:bg-accent @4xl:hidden" :aria-label="t('aigc.batchMore')">
+                <MoreHorizontal class="h-4 w-4" />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent side="top" align="end" :side-offset="8" class="w-52">
+              <DropdownMenuItem v-for="action in batchActions" :key="action.key" class="gap-2" @select="action.run">
+                <component :is="action.icon" class="h-4 w-4" />
+                {{ action.label }}
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+
+          <Button variant="ghost" size="sm" class="h-9 gap-1.5 px-3 text-xs text-destructive hover:bg-destructive/10 hover:text-destructive" @click="batchDelete">
+            <Trash2 class="h-3.5 w-3.5" />
+            {{ t('common.delete') }}
+          </Button>
+        </div>
+      </Transition>
+    </template>
 
     <!-- Detail Panel -->
     <ImageDetailPanel

@@ -1,6 +1,6 @@
 import Dexie, { type EntityTable } from 'dexie'
 import { toRaw } from 'vue'
-import type { Artist, ArtistPage, AIGCImage, AIGCFolder, Tag, MediaRecord } from '@/types'
+import type { Artist, ArtistPage, AIGCImage, AIGCFolder, Tag, MediaRecord, Canvas } from '@/types'
 import { createTrackingMiddleware, type DirtyEntry } from '@/lib/library/tracking'
 
 /** 只存本机的库状态(存储模式、库编号、升级进度等);不进备份,也不进 SETTING_KEYS */
@@ -19,6 +19,7 @@ export type LibraryDatabase = Dexie & {
   meta: EntityTable<MetaEntry, 'key'>
   /** 文件夹模式下还没写回文件夹的行(见 lib/library/tracking.ts) */
   dirty: EntityTable<DirtyEntry, 'key'>
+  canvases: EntityTable<Canvas, 'id'>
 }
 
 /** 每个库实例一份开关:文件夹模式打开,浏览器模式关闭(不记账,零开销) */
@@ -85,6 +86,22 @@ export function createLibraryDatabase(name: string): LibraryDatabase {
     media: '&hash',
     meta: '&key',
     dirty: '&key',
+  })
+
+  /*
+   * v4:无限画布。一张画布一行,节点整组存在行里(雏形规模很小,一行几十个节点)。
+   * 视口(平移、缩放)不进行,存 localStorage —— 否则每次滚动都会让文件夹写回。
+   */
+  db.version(4).stores({
+    artists: '++id, name, prompt, category, rating, isFavorite, createdAt, pageId, *mediaHashes',
+    artistPages: '++id, sortOrder, createdAt',
+    aigcImages: '++id, folderId, filename, source, isFavorite, createdAt, *tags, mediaHash',
+    aigcFolders: '++id, name, sortOrder, createdAt',
+    tags: '++id, &name, type, count',
+    media: '&hash',
+    meta: '&key',
+    dirty: '&key',
+    canvases: '++id, updatedAt',
   })
 
   return db

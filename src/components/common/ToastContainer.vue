@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { useToast } from '@/composables/useToast'
+import { useToast, toastsLifted } from '@/composables/useToast'
 import { X, CheckCircle, AlertCircle, AlertTriangle, Info } from 'lucide-vue-next'
 
 const { toasts, removeToast } = useToast()
@@ -24,7 +24,8 @@ const colorMap = {
 
 <template>
   <Teleport to="body">
-    <div class="fixed bottom-4 right-4 z-[200] flex flex-col gap-2 max-w-sm">
+    <!-- 页面底部有浮动条时抬到 bottom-20(见 liftToastsWhile),否则同在 bottom-4 会压住条上的按钮 -->
+    <div class="fixed right-4 z-[200] flex flex-col gap-2 max-w-sm transition-[bottom] duration-300 ease-[var(--ease-out-expo)]" :class="toastsLifted ? 'bottom-20' : 'bottom-4'">
       <TransitionGroup name="slide-up">
         <div
           v-for="toast in toasts"

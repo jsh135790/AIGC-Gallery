@@ -12,7 +12,7 @@ import { addMissingMedia, prepareMedia, type Thumbnailer } from '@/lib/library/m
 import { upgradeLibrary } from '@/lib/library/upgrade'
 import { FolderLibrary, folderOriginals, MARKER_FILE, type LibraryMarker } from '@/lib/library/folder'
 import { flushRound, readFolderSnapshot, replaceWorkingCopy } from '@/lib/library/sync'
-import type { Tag } from '@/types'
+import type { Canvas, Tag } from '@/types'
 
 let source: LibraryDatabase
 let target: LibraryDatabase
@@ -85,6 +85,17 @@ async function makeBackup(format: 'v2' | 'v1') {
   return { directory, inspected: await destination.inspect(directory) }
 }
 
+/** 引用画师 4 与图片 8 的画布:恢复必须带着原 id 回来,节点里的引用才对得上 */
+const canvasRow = (): Canvas => ({
+  id: 5, name: '角色立绘实验', createdAt: stamp, updatedAt: stamp,
+  nodes: [
+    { id: 'a', x: 0, y: 0, kind: 'artist', artistId: 4 },
+    { id: 'r', x: 300, y: 0, kind: 'recipe', title: '配方', syntax: 'nai', inputs: [{ nodeId: 'a', weight: 1.2 }], results: ['i'] },
+    { id: 'i', x: 600, y: 0, kind: 'image', imageId: 8 },
+    { id: 'n', x: 0, y: 300, kind: 'note', text: '便签', w: 240 },
+  ],
+})
+
 /** 删掉备份里一张图库图片的原图 */
 async function dropOriginal(format: 'v2' | 'v1', directory: BackupDirectory) {
   const hash = (await source.aigcImages.get(8))!.mediaHash
@@ -138,8 +149,9 @@ describe.each(['v2', 'v1'] as const)('restoring a %s backup', format => {
     expect((await target.artistPages.toArray()).map(page => page.id)).toEqual([2, 3])
   })
 
-  it.each(['artist', 'folder', 'tag', 'page', 'edited-default'])('rejects a nonempty target (%s)', async kind => {
+  it.each(['artist', 'folder', 'tag', 'page', 'edited-default', 'canvas'])('rejects a nonempty target (%s)', async kind => {
     const { inspected } = await makeBackup(format)
+    if (kind === 'canvas') await target.canvases.add({ name: '只有便签', nodes: [], createdAt: stamp, updatedAt: stamp })
     if (kind === 'artist') await target.artists.add((await source.artists.get(4))!)
     if (kind === 'folder') await target.aigcFolders.add((await source.aigcFolders.get(7))!)
     if (kind === 'tag') await target.tags.add({ name: 'unused', type: 'manual', count: 0 })
@@ -406,6 +418,44 @@ describe('v2 snapshots', () => {
     mutate(marker)
     file.data = new Blob([JSON.stringify(marker)])
     await expect(destination.inspect(directory)).rejects.toMatchObject({ code })
+  })
+})
+
+describe('canvases in backups', () => {
+  it('round trips canvases with their ids in a v2 snapshot', async () => {
+    await source.canvases.add(canvasRow())
+    const { directory, inspected } = await makeBackup('v2')
+    expect((await readJson(directory, MARKER_FILE) as LibraryMarker).snapshot!.counts).toMatchObject({ canvases: 1 })
+    await destination.restore(inspected)
+    expect(await target.canvases.toArray()).toEqual([canvasRow()])
+    await expectSameLibrary(target)
+  })
+
+  it('restores a snapshot written before canvases existed', async () => {
+    const { directory } = await makeBackup('v2')
+    // 早于画布的快照:标记里的清点数没有 canvases,也没有 records/canvases/
+    const file = await directory.getFileHandle(MARKER_FILE) as MemoryFile
+    const marker = JSON.parse(await file.data.text())
+    delete marker.snapshot.counts.canvases
+    file.data = new Blob([JSON.stringify(marker)])
+    await destination.restore(await destination.inspect(directory))
+    expect(await target.canvases.count()).toBe(0)
+    await expectSameLibrary(target)
+  })
+
+  it('notices a canvas record that went missing from a snapshot', async () => {
+    await source.canvases.add(canvasRow())
+    const { directory } = await makeBackup('v2')
+    const records = await (await directory.getDirectoryHandle('records')).getDirectoryHandle('canvases') as MemoryDirectory
+    records.files.delete('5.json')
+    await expect(destination.inspect(directory)).rejects.toMatchObject({ code: 'missing-file', details: ['records/canvases (0/1)'] })
+  })
+
+  it('restores a v1 backup with no canvases', async () => {
+    await source.canvases.add(canvasRow())
+    const { inspected } = await makeBackup('v1')
+    await destination.restore(inspected)
+    expect(await target.canvases.count()).toBe(0)
   })
 })
 

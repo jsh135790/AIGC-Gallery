@@ -502,10 +502,10 @@ export class LibrarySession {
     await new FolderLibrary(handle).writeMarker(marker)
     const clear = this.mode.value === 'folder' || discardCurrent
     const db = this.db
-    await this.underNewEpoch(() => db.transaction('rw', [db.meta, db.dirty, db.artists, db.artistPages, db.aigcImages, db.aigcFolders, db.tags, db.media], async () => {
+    await this.underNewEpoch(() => db.transaction('rw', [db.meta, db.dirty, db.artists, db.artistPages, db.aigcImages, db.aigcFolders, db.tags, db.media, db.canvases], async () => {
       // 文件夹模式下换到新库:旧库已全部写回,工作副本清空即可
       if (clear) {
-        await Promise.all([db.artists.clear(), db.artistPages.clear(), db.aigcImages.clear(), db.aigcFolders.clear(), db.tags.clear(), db.media.clear(), db.dirty.clear()])
+        await Promise.all([db.artists.clear(), db.artistPages.clear(), db.aigcImages.clear(), db.aigcFolders.clear(), db.tags.clear(), db.media.clear(), db.canvases.clear(), db.dirty.clear()])
       }
       // 文件夹库建好就带着默认分组,之后没连上文件夹时也不必补建
       if (await db.artistPages.count() === 0) await db.artistPages.add(bootstrapArtistPage())
@@ -560,7 +560,7 @@ export class LibrarySession {
       await copyOriginalsToFolder(db, folder, options)
       options.signal?.throwIfAborted()
       coordinator.invalidateBeforeRestore()
-      await db.transaction('rw', [db.meta, db.dirty, db.artists, db.artistPages, db.aigcImages, db.aigcFolders, db.tags, db.media], async () => {
+      await db.transaction('rw', [db.meta, db.dirty, db.artists, db.artistPages, db.aigcImages, db.aigcFolders, db.tags, db.media, db.canvases], async () => {
         if (await db.artistPages.count() === 0) await db.artistPages.add(bootstrapArtistPage())
         await db.meta.bulkPut(toMeta({
           ...this.folderMeta(target.handle, libraryId),

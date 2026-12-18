@@ -1,7 +1,8 @@
 import 'fake-indexeddb/auto'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { createLibraryDatabase, setFolderTracking, type LibraryDatabase } from '@/lib/db'
-import type { AIGCImage } from '@/types'
+import type { AIGCImage, Canvas } from '@/types'
+import { tombstoneReferences } from '@/lib/canvas/references'
 import { MemoryDirectory } from '@/lib/storage/__tests__/helpers'
 import { FolderLibrary, folderOriginals, LIBRARY_FORMAT, type LibraryDirectory, type LibraryMarker } from '../folder'
 import { addMissingMedia, materializeMedia, prepareMedia, releaseUnreferenced, type Thumbnailer } from '../media'
@@ -227,5 +228,65 @@ describe('rebuilding the working copy from the folder', () => {
     const hash = (await db.aigcImages.get(id))!.mediaHash
     await folder.deleteMediaInfo(hash)
     await expect(readFolderSnapshot(folder)).rejects.toMatchObject({ code: 'missing-file' })
+  })
+})
+
+describe('canvases in a folder library', () => {
+  const canvas = (imageId: number): Canvas => ({
+    name: '实验', createdAt: stamp, updatedAt: stamp,
+    nodes: [
+      { id: 'r', x: 0, y: 0, kind: 'recipe', title: '配方', syntax: 'sd', inputs: [], results: ['i'] },
+      { id: 'i', x: 300, y: 0, kind: 'image', imageId },
+    ],
+  })
+
+  it('writes each canvas to records/canvases and reads it back on rebuild', async () => {
+    const id = await importImage(png('一'))
+    const canvasId = await db.canvases.add(canvas(id)) as number
+    expect(await db.dirty.toCollection().primaryKeys()).toContain(`canvases:${canvasId}`)
+    await flushAll()
+    expect(JSON.parse((await root.text(`records/canvases/${canvasId}.json`))!)).toMatchObject({ name: '实验', createdAt: stamp.toISOString() })
+
+    const fresh = createLibraryDatabase(`test-rebuild-${crypto.randomUUID()}`)
+    try {
+      await replaceWorkingCopy(fresh, await readFolderSnapshot(folder, { thumbnailer }))
+      expect(await fresh.canvases.toArray()).toEqual(await db.canvases.toArray())
+    } finally { await fresh.delete() }
+  })
+
+  /*
+   * 删掉最大 id 的图,再从文件夹重建到新库:新库从「现存最大 id + 1」计数,下一张新图拿到的
+   * 正是被删的那个 id。画布节点要是还留着旧 id,就会悄悄指向这张新图。
+   */
+  it('turns a deleted image into a tombstone, so a reused id never lands on the canvas', async () => {
+    const kept = await importImage(png('留着'))
+    const doomed = await importImage(png('要删'))
+    const canvasId = await db.canvases.add(canvas(doomed)) as number
+    await flushAll()
+
+    const hash = (await db.aigcImages.get(doomed))!.mediaHash
+    await db.transaction('rw', [db.aigcImages, db.artists, db.media, db.canvases], async () => {
+      await db.aigcImages.delete(doomed)
+      await releaseUnreferenced(db, [hash])
+      await tombstoneReferences(db, 'image', new Map([[doomed, '要删.png']]))
+    })
+    await flushAll()
+
+    const fresh = createLibraryDatabase(`test-reuse-${crypto.randomUUID()}`)
+    try {
+      await replaceWorkingCopy(fresh, await readFolderSnapshot(folder, { thumbnailer }))
+      const media = await prepareMedia(fresh, png('新来的'), { thumbnailer })
+      const reused = await fresh.transaction('rw', fresh.aigcImages, fresh.media, async () => {
+        await addMissingMedia(fresh, [{ ...media.record, blob: media.source }])
+        return await fresh.aigcImages.add({ ...(await fresh.aigcImages.get(kept))!, id: undefined, mediaHash: media.record.hash, filename: '新来的.png' })
+      })
+      // 前提成立:新图确实拿到了被删的 id
+      expect(reused).toBe(doomed)
+      const nodes = (await fresh.canvases.get(canvasId))!.nodes
+      expect(nodes.find(node => node.id === 'i')).toEqual({ id: 'i', x: 300, y: 0, kind: 'gone', was: 'image', label: '要删.png' })
+      expect(nodes.some(node => node.kind === 'image')).toBe(false)
+      // 配方对它的结果引用不断,仍指向墓碑节点
+      expect(nodes.find(node => node.id === 'r')).toMatchObject({ results: ['i'] })
+    } finally { await fresh.delete() }
   })
 })
