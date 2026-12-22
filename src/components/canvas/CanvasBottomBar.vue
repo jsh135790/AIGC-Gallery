@@ -45,7 +45,7 @@ const tools = computed(() => [
 ])
 const adds = computed(() => [
   { kind: 'recipe' as const, label: t('canvas.addRecipe'), hint: t('canvas.addRecipeHint'), menuHint: t('canvas.recipeMenuHint'), icon: FlaskConical },
-  { kind: 'note' as const, label: t('canvas.addNote'), hint: '', menuHint: '', icon: StickyNote },
+  { kind: 'note' as const, label: t('canvas.addNote'), hint: t('canvas.addNoteHint'), menuHint: '', icon: StickyNote },
   { kind: 'region' as const, label: t('canvas.addRegion'), hint: t('canvas.addRegionHint'), menuHint: t('canvas.regionMenuHint'), icon: BoxSelect },
 ])
 const zoomLabel = computed(() => `${Math.round(props.zoom * 100)}%`)
@@ -90,7 +90,7 @@ function keepOpen(event: Event, action: () => void) {
       :key="item.kind"
       type="button"
       class="flex h-8 shrink-0 items-center gap-1.5 rounded-full px-3 text-[13px] font-medium whitespace-nowrap transition-colors hover:bg-accent @max-3xl:w-8 @max-3xl:justify-center @max-3xl:px-0 @max-lg:hidden"
-      :title="item.hint || item.label"
+      :title="item.hint"
       :aria-label="item.label"
       @click="emit('add', item.kind)"
     >

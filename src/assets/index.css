@@ -491,6 +491,62 @@
     background-size: var(--grid-size, 20px) var(--grid-size, 20px);
     background-position: var(--grid-x, 0) var(--grid-y, 0);
   }
+
+  /*
+   * 画布节点与连线的进出。只动 opacity 和 scale:外层的 transform 管位置,动画挂在内层元素上。
+   * 离场要留住最后一帧(forwards),节点到时间才从列表里摘掉,中间不能闪回来。
+   */
+  .canvas-node-in {
+    animation: canvas-node-in 200ms var(--ease-out-expo);
+  }
+  .canvas-node-out {
+    animation: canvas-node-out 150ms ease-in forwards;
+  }
+  .canvas-edge-in {
+    animation: canvas-edge-in 200ms ease-out;
+  }
+
+  /* 断开按钮的位移写在按钮自己的 transform 里;缩放只给里面那层,否则位移会被一起乘掉 */
+  .canvas-cut-enter-active > span,
+  .canvas-cut-leave-active > span {
+    transition: opacity 120ms ease-out, scale 120ms ease-out;
+  }
+  .canvas-cut-enter-from > span,
+  .canvas-cut-leave-to > span {
+    opacity: 0;
+    scale: 0.5;
+  }
+  .canvas-cut-leave-active {
+    pointer-events: none;
+  }
+
+  /* 低缩放的简化内容盖上来 / 退下去 */
+  .canvas-compact-enter-active,
+  .canvas-compact-leave-active {
+    transition: opacity 150ms ease-out;
+  }
+  .canvas-compact-enter-from,
+  .canvas-compact-leave-to {
+    opacity: 0;
+  }
+}
+
+@keyframes canvas-node-in {
+  from {
+    opacity: 0;
+    scale: 0.96;
+  }
+}
+@keyframes canvas-node-out {
+  to {
+    opacity: 0;
+    scale: 0.96;
+  }
+}
+@keyframes canvas-edge-in {
+  from {
+    opacity: 0;
+  }
 }
 
 /* 选区:主题色淡底 + 原文字色(墨色实心选区在长 prompt 上太重) */

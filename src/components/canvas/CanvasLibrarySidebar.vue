@@ -104,7 +104,7 @@ const hidden = computed(() => Math.max(0, entries.value.length - RENDER_LIMIT))
       </label>
     </div>
     <div class="min-h-0 flex-1 overflow-y-auto px-4 pb-4">
-      <p v-if="!entries.length" class="px-1 py-6 text-center text-xs text-muted-foreground">{{ t('canvas.libraryEmpty') }}</p>
+      <p v-if="!entries.length" class="px-1 py-6 text-center text-xs text-muted-foreground">{{ t(needle ? 'canvas.libraryNoMatch' : 'canvas.libraryEmpty') }}</p>
       <div v-else class="grid grid-cols-2 gap-x-2.5 gap-y-3">
         <CanvasLibraryItem
           v-for="entry in shown"

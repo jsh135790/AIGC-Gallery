@@ -125,3 +125,48 @@ export function raiseToTop(nodes: CanvasNode[], ids: Set<string>): CanvasNode[] 
   const next = [...rest, ...raised]
   return next.every((node, index) => node === nodes[index]) ? nodes : next
 }
+
+/** 一条线两头是谁。`otherId` 是输入线的来源 / 结果线的目标 */
+export interface CanvasLink {
+  key: string
+  kind: 'input' | 'result'
+  recipeId: string
+  otherId: string
+}
+
+/** 由配方推导出所有的线。引用的节点已经不在画布上的不算 */
+export function linksOf(nodes: CanvasNode[]): CanvasLink[] {
+  const ids = new Set(nodes.map(node => node.id))
+  return nodes.filter(isRecipe).flatMap(recipe => [
+    ...recipe.inputs.map((input): CanvasLink => ({ key: `${recipe.id}>in>${input.nodeId}`, kind: 'input', recipeId: recipe.id, otherId: input.nodeId })),
+    ...recipe.results.map((id): CanvasLink => ({ key: `${recipe.id}>out>${id}`, kind: 'result', recipeId: recipe.id, otherId: id })),
+  ]).filter(link => ids.has(link.otherId))
+}
+
+/**
+ * 与这些节点有关的线(悬停 / 选中时加粗,其余变淡)。画师往下追:它连到的配方、这些配方的结果;
+ * 图片往上追:它的配方、这些配方的输入;配方取两侧全部。
+ * 不牵连同一配方里的其他画师或其他结果图 —— 那样几乎每次都是整片亮起,等于没说。
+ */
+export function lineage(links: CanvasLink[], nodeIds: Iterable<string>): Set<string> {
+  const lit = new Set<string>()
+  const byRecipe = new Map<string, CanvasLink[]>()
+  const byOther = new Map<string, CanvasLink[]>()
+  const push = (map: Map<string, CanvasLink[]>, id: string, link: CanvasLink) => {
+    const list = map.get(id)
+    if (list) list.push(link)
+    else map.set(id, [link])
+  }
+  for (const link of links) {
+    push(byRecipe, link.recipeId, link)
+    push(byOther, link.otherId, link)
+  }
+  for (const id of nodeIds) {
+    for (const link of byRecipe.get(id) ?? []) lit.add(link.key)
+    for (const link of byOther.get(id) ?? []) {
+      lit.add(link.key)
+      for (const next of byRecipe.get(link.recipeId) ?? []) if (next.kind !== link.kind) lit.add(next.key)
+    }
+  }
+  return lit
+}

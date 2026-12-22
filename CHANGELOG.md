@@ -19,7 +19,10 @@ Before updating, create a full backup if you may need to roll back: 3.x releases
 - Regions that move the nodes inside them, notes, multiple canvases with rename and delete, and "Add to canvas" from the library selection bar, the image details and the artist editor.
 - Deleting an artist or image that is on a canvas leaves a "deleted" placeholder, so recipes keep their history and never point at a different item later.
 - Canvas bottom toolbar: Hand (default) and Select tools for dragging on empty canvas (V / H), add recipe, note or region, undo and redo (Ctrl+Z / Ctrl+Shift+Z), and zoom. With artists selected, Recipe creates a recipe already connected to them; with nodes selected, Region frames them.
-- Canvas selection and connections: a check circle on artist and image nodes adds them to the selection without a modifier key, Ctrl+A selects everything, and connections can be removed from the × that appears on hover or by selecting them and pressing Delete. Ports now sit inside the node border, and nodes that a dragged connection can attach to are outlined.
+- Canvas selection and connections: a check circle on artist and image nodes adds them to the selection without a modifier key, Ctrl+A selects everything, and connections can be removed from the × that appears on hover or by selecting them and pressing Delete. Ports are bars on the node border that connections meet exactly, with a + handle to drag from on hover, and nodes that a dragged connection can attach to are outlined.
+- Canvas relationships: hovering or selecting a node highlights the connections between its artists, recipes and results, and fades the others.
+- Canvas low-zoom view: below 40% zoom, nodes show only their picture and an enlarged name, and the background grid thins out.
+- Canvas motion: fit, zoom and locate move smoothly, added and removed nodes fade, and undo slides nodes back into place. The system reduced-motion setting turns this off.
 - Clicking an item marked "On canvas" in the canvas sidebar scrolls to it and selects it.
 
 ### Changed

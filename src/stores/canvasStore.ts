@@ -35,7 +35,7 @@ export class CanvasGoneError extends Error {
 }
 
 export interface StoredViewport extends Viewport {
-  /** 视口中心的世界坐标。别的页面「加到画布」时放在这附近,那时拿不到画布区域的大小 */
+  /** 视口中心的世界坐标。别的页面「添加到画布」时放在这附近,那时拿不到画布区域的大小 */
   cx: number
   cy: number
 }
@@ -329,7 +329,7 @@ export const useCanvasStore = defineStore('canvas', () => {
         // 图片节点按最高的算,否则竖图多了上下两行会叠住
         const size = item.kind === 'image' ? { w: NODE_SIZES.image.w, h: IMAGE_NODE_MAX_H } : NODE_SIZES[item.kind]
         // 一行四个,按节点类型的宽高错开,不叠在一起
-        // 同一处连点几次「加到画布中心」:左上角撞上已有节点就斜着错开,不整个盖住
+        // 同一处连点几次「添加到画布中心」:左上角撞上已有节点就斜着错开,不整个盖住
         const { x, y } = cascade(nodes, {
           x: origin.x + (slot % 4) * (size.w + 32),
           y: origin.y + Math.floor(slot / 4) * (size.h + 32),

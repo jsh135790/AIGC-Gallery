@@ -14,24 +14,26 @@ import { canvasErrorKey, useAddToCanvas } from '@/composables/useAddToCanvas'
 import { librarySession } from '@/lib/library/runtime'
 import { prepareImageImports } from '@/lib/library/import'
 import {
-  boundsOf, clampZoom, DEFAULT_VIEWPORT, edgeMidpoint, edgePath, fitViewport, intersects, rectFromPoints, toWorld,
-  visibleWorldRect, zoomAt, type Point, type Rect, type Viewport,
+  boundsOf, clampZoom, DEFAULT_VIEWPORT, edgeMidpoint, edgePath, fitViewport, gridStep, intersects, nextCompact,
+  rectFromPoints, toWorld, visibleWorldRect, zoomAt, type Point, type Rect, type Viewport,
 } from '@/lib/canvas/geometry'
 import {
-  canConnectInput, canConnectResult, cascade, isRecipe, paintOrder, raiseToTop, recipeBeside, regionAround, regionMembers,
-  withInput, withResults,
+  canConnectInput, canConnectResult, cascade, isRecipe, linksOf, paintOrder, raiseToTop, recipeBeside, regionAround,
+  regionMembers, withInput, withResults,
 } from '@/lib/canvas/graph'
 import type { RowExists } from '@/lib/canvas/history'
-import { nodeSize, outputPort, recipeInputPort, resultPort, type Size } from '@/lib/canvas/layout'
+import { nodeSize, outputPort, PORT_HANDLE_R, recipeInputPort, resultPort, type Size } from '@/lib/canvas/layout'
 import type { Canvas, CanvasNode } from '@/types'
 import { CANVAS_BOARD, type CanvasEdge, type ConnectMode } from './context'
 import { CANVAS_ITEM_MIME } from './drag'
+import { TRAVEL_MS, useCamera, useGlide, usePresence, ZOOM_MS } from './useBoardMotion'
 import CanvasNodeView from './CanvasNodeView.vue'
 import CanvasEdges from './CanvasEdges.vue'
 
 /*
  * 画布板:视口(平移、缩放)、手势(拖节点、连线、框选、拖区域角)、拖入(素材、系统文件)。
  * 手势过程中只改本地的偏移量,松手时提交一次 —— 每一帧都写库会让文件夹写回跟着跑。
+ * 镜头缓动、撤销滑回、节点进出在 useBoardMotion.ts;手势一开始前两样立刻让位,滚轮只打断镜头。
  *
  * 空白处(区域内部也算空白)按下:抓手工具拖动 = 平移、Shift+拖 = 框选;选择工具拖动 = 框选,
  * Space / 中键拖 = 临时平移。按下没挪就松开 = 清空选中。拖节点在两种工具下都是移动节点。
@@ -63,6 +65,13 @@ useResizeObserver(el, entries => {
 })
 
 const viewport = ref<Viewport>({ ...DEFAULT_VIEWPORT })
+const camera = useCamera(viewport, width, height)
+const { glide, start: startGlide, stop: stopGlide } = useGlide()
+const presence = usePresence()
+const { enteringNodes, enteringLinks, leaving } = presence
+// sync:换画布时视口在 setup 里就定下来了,晚一拍的话低缩放的画布会先画一帧完整内容再收起来
+const compact = ref(false)
+watch(() => viewport.value.zoom, zoom => { compact.value = nextCompact(compact.value, zoom) }, { immediate: true, flush: 'sync' })
 const selection = ref(new Set<string>())
 const selectedEdge = ref<string | null>(null)
 const editRequest = ref<string | null>(null)
@@ -85,9 +94,11 @@ const panning = ref(false)
 const nodes = computed(() => props.canvas.nodes)
 const nodesById = computed(() => new Map(nodes.value.map(node => [node.id, node])))
 
-/** 叠上拖动偏移与调整中的尺寸后、实际画出来的节点 */
+/** 叠上拖动偏移、滑回途中的偏移与调整中的尺寸后、实际画出来的节点 */
 const displayNodes = computed(() => nodes.value.map(node => {
   let next = node
+  const offset = glide.value?.offsets.get(node.id)
+  if (glide.value && offset) next = { ...next, x: next.x + offset.x * glide.value.left, y: next.y + offset.y * glide.value.left }
   if (drag.value?.ids.has(node.id)) next = { ...next, x: next.x + drag.value.dx, y: next.y + drag.value.dy }
   if (resizing.value?.id === node.id && next.kind === 'region') next = { ...next, w: resizing.value.w, h: resizing.value.h }
   return next
@@ -102,10 +113,48 @@ function rectOf(node: CanvasNode): Rect {
   return { x: node.x, y: node.y, w: size.w, h: size.h }
 }
 
+/*
+ * 节点变了:新增的淡入、移除的淡出;撤销 / 重做引起的位移再加一段滑动。
+ * 放在下面清理尺寸的那个 watch 前面:离场节点在不在画面里,要用它还没被清掉的尺寸判断。
+ */
+let glideNext = false
+watch(() => [props.canvas.id, nodes.value] as const, ([id, after], [previousId, before]) => {
+  if (id !== previousId) {
+    presence.reset()
+    stopGlide()
+    return
+  }
+  presence.update(before, after, node => intersects(visibleRect.value, rectOf(node)))
+  if (!glideNext) return
+  const old = new Map(before.map(node => [node.id, node]))
+  const offsets = new Map<string, Point>()
+  for (const node of after) {
+    const from = old.get(node.id)
+    if (from && (from.x !== node.x || from.y !== node.y)) offsets.set(node.id, { x: from.x - node.x, y: from.y - node.y })
+  }
+  // 落库后同样的内容还会再换一次数组,那次没有位移,不能把正在滑的停掉
+  if (!offsets.size) return
+  glideNext = false
+  startGlide(offsets)
+})
+
+/** 要画的节点:离场中的按原来的位置插回去,叠放次序不变 */
+const renderedNodes = computed(() => {
+  if (!leaving.value.length) return displayNodes.value
+  const list = [...displayNodes.value]
+  for (const item of leaving.value) list.splice(Math.min(item.index, list.length), 0, item.node)
+  return list
+})
+const leavingIds = computed(() => new Set(leaving.value.map(item => item.node.id)))
+/** 节点组件查来源用:一起删掉画师和配方时,淡出中的配方还查得到画师的名字 */
+const lookup = computed(() => leaving.value.length
+  ? new Map([...leaving.value.map(item => [item.node.id, item.node] as const), ...nodesById.value])
+  : nodesById.value)
+
 // ===== 渲染范围:视口外扩半屏;选中的节点(可能正在编辑)始终挂着 =====
 // 置顶靠 z-index(CanvasNodeView),不在这里给列表重排:重排会在按下与点击之间把元素重新插进 DOM,吞掉点击、打断双击
 const visibleRect = computed(() => visibleWorldRect(viewport.value, width.value || 1, height.value || 1, 0.5))
-const ordered = computed(() => paintOrder(displayNodes.value)
+const ordered = computed(() => paintOrder(renderedNodes.value)
   .filter(node => selection.value.has(node.id) || intersects(visibleRect.value, rectOf(node))))
 const visibleRegions = computed(() => ordered.value.filter(node => node.kind === 'region'))
 const visibleNodes = computed(() => ordered.value.filter(node => node.kind !== 'region'))
@@ -119,27 +168,16 @@ const memberCounts = computed(() => {
 })
 
 // ===== 连线 =====
-const edges = computed(() => {
-  const list: CanvasEdge[] = []
-  for (const node of displayNodes.value) {
-    if (node.kind !== 'recipe') continue
-    node.inputs.forEach((input, index) => {
-      const source = displayById.value.get(input.nodeId)
-      if (!source) return
-      const from = outputPort(source, sizeOf(source))
-      const to = recipeInputPort(node, index)
-      list.push({ key: `${node.id}>in>${input.nodeId}`, d: edgePath(from, to), mid: edgeMidpoint(from, to), kind: 'input', recipeId: node.id, otherId: input.nodeId })
-    })
-    for (const resultId of node.results) {
-      const target = displayById.value.get(resultId)
-      if (!target) continue
-      const from = outputPort(node, sizeOf(node))
-      const to = resultPort(target, sizeOf(target))
-      list.push({ key: `${node.id}>out>${resultId}`, d: edgePath(from, to), mid: edgeMidpoint(from, to), kind: 'result', recipeId: node.id, otherId: resultId })
-    }
-  }
-  return list
-})
+const links = computed(() => linksOf(nodes.value))
+const edges = computed(() => links.value.flatMap((link): CanvasEdge[] => {
+  const recipe = displayById.value.get(link.recipeId)
+  const other = displayById.value.get(link.otherId)
+  if (recipe?.kind !== 'recipe' || !other) return []
+  const [from, to] = link.kind === 'input'
+    ? [outputPort(other, sizeOf(other)), recipeInputPort(recipe, recipe.inputs.findIndex(input => input.nodeId === link.otherId))]
+    : [outputPort(recipe, sizeOf(recipe)), resultPort(other, sizeOf(other))]
+  return [{ ...link, d: edgePath(from, to), mid: edgeMidpoint(from, to) }]
+}))
 
 const connectedPorts = computed(() => {
   const ports = new Set<string>()
@@ -178,16 +216,26 @@ const draftEdge = computed(() => {
     : target.kind === 'recipe'
       ? recipeInputPort(target, target.inputs.length)
       : resultPort(target, sizeOf(target))
-  return edgePath(outputPort(from, sizeOf(from)), end)
+  const start = outputPort(from, sizeOf(from))
+  return { d: edgePath({ x: start.x + PORT_HANDLE_R, y: start.y }, end), snapped: !!target }
 })
+
+// ===== 悬停:停稳 100ms 才算,鼠标扫过一片卡片时关联线不会跟着闪 =====
+const hoverNode = ref<string | null>(null)
+let hoverTimer: ReturnType<typeof setTimeout> | undefined
+function hoverSoon(id: string | null, ms: number) {
+  clearTimeout(hoverTimer)
+  hoverTimer = setTimeout(() => { hoverNode.value = id }, ms)
+}
 
 // ===== 视口 =====
 const gridStyle = computed(() => {
-  const step = 20 * viewport.value.zoom
+  // 点画在每格正中。退半格让点落在世界坐标的整格上,间距翻倍后剩下的点还在原来的位置,不会整片错开
+  const step = gridStep(viewport.value.zoom)
   return {
     '--grid-size': `${step}px`,
-    '--grid-x': `${viewport.value.x}px`,
-    '--grid-y': `${viewport.value.y}px`,
+    '--grid-x': `${viewport.value.x - step / 2}px`,
+    '--grid-y': `${viewport.value.y - step / 2}px`,
   }
 })
 const worldStyle = computed(() => ({
@@ -208,31 +256,42 @@ function worldCenter(): Point {
   return toWorld(viewport.value, screenCenter())
 }
 
-function fit() {
-  const bounds = boundsOf(nodes.value.map(rectOf))
-  if (!bounds || !width.value) {
-    viewport.value = { zoom: 1, x: width.value / 2, y: height.value / 2 }
-    return
-  }
-  viewport.value = fitViewport(bounds, width.value, height.value)
+/** 镜头过去。手势进行中直接到位:手势每一步都按起点重算视口,跟缓动会互相抢 */
+function travel(to: Viewport, duration: number) {
+  if (gesture || !width.value) {
+    camera.stop()
+    viewport.value = to
+  } else camera.moveTo(to, duration)
 }
 
-/* 换画布时:有记住的视口就用,否则等量到画布区域大小后适应内容 */
+/** 装下全部内容的视口;空画布回到原点 */
+function fittedViewport(): Viewport {
+  const bounds = boundsOf(nodes.value.map(rectOf))
+  return bounds && width.value
+    ? fitViewport(bounds, width.value, height.value)
+    : { zoom: 1, x: width.value / 2, y: height.value / 2 }
+}
+function fit() {
+  travel(fittedViewport(), TRAVEL_MS)
+}
+
+/* 换画布时:有记住的视口就用,否则等量到画布区域大小后适应内容。都直接到位,打开画布不该先看一段镜头 */
 let needsInitialView = true
 watch(() => props.canvas.id, id => {
   selection.value = new Set()
   selectedEdge.value = null
+  camera.stop()
   const stored = id == null ? null : store.viewportOf(id)
   if (stored) {
     viewport.value = { x: stored.x, y: stored.y, zoom: clampZoom(stored.zoom) }
     needsInitialView = false
   } else {
     needsInitialView = true
-    if (width.value) { fit(); needsInitialView = false }
+    if (width.value) { viewport.value = fittedViewport(); needsInitialView = false }
   }
 }, { immediate: true })
 watch(width, value => {
-  if (value && needsInitialView) { fit(); needsInitialView = false }
+  if (value && needsInitialView) { viewport.value = fittedViewport(); needsInitialView = false }
 })
 
 let saveTimer: ReturnType<typeof setTimeout> | undefined
@@ -246,11 +305,12 @@ watch(viewport, value => {
   }, 250)
 })
 
-function zoomBy(factor: number, anchor = screenCenter()) {
-  viewport.value = zoomAt(viewport.value, anchor, viewport.value.zoom * factor)
+function zoomBy(factor: number) {
+  const from = camera.destination()
+  travel(zoomAt(from, screenCenter(), from.zoom * factor), ZOOM_MS)
 }
 function zoomTo(zoom: number) {
-  viewport.value = zoomAt(viewport.value, screenCenter(), zoom)
+  travel(zoomAt(camera.destination(), screenCenter(), zoom), ZOOM_MS)
 }
 
 // 滚轮增量按 deltaMode 归一(同 ImageLightbox),一帧合并一次
@@ -260,6 +320,7 @@ let wheelZoom = 0
 let wheelAnchor: Point = { x: 0, y: 0 }
 function onWheel(event: WheelEvent) {
   event.preventDefault()
+  camera.stop()
   const multiplier = event.deltaMode === WheelEvent.DOM_DELTA_LINE ? 16 : event.deltaMode === WheelEvent.DOM_DELTA_PAGE ? height.value : 1
   const dx = event.deltaX * multiplier
   const dy = event.deltaY * multiplier
@@ -292,6 +353,9 @@ let gesture: { cleanup: () => void; cancel: () => void } | null = null
 /** 按下之后的移动与松开挂在 window 上:指针出了画布也不丢 */
 function track(onMove: (event: PointerEvent) => void, onEnd: (cancelled: boolean) => void) {
   gesture?.cancel()
+  camera.stop()
+  stopGlide()
+  glideNext = false
   const move = (event: PointerEvent) => onMove(event)
   const up = () => { cleanup(); onEnd(false) }
   const cancel = () => { cleanup(); onEnd(true) }
@@ -430,7 +494,11 @@ function startNodeDrag(event: PointerEvent, node: CanvasNode) {
       if (!additive && wasSelected && selection.value.size > 1) selection.value = new Set([node.id])
       return
     }
-    if (cancelled || !offset) return
+    if (!offset) return
+    if (cancelled) {
+      startGlide(new Map([...ids].map(id => [id, { x: offset.dx, y: offset.dy }])))
+      return
+    }
     // 只写「这些节点的最终坐标」:别的标签页同时挪了别的节点也不会被盖掉。
     // 顺带挪到数组末尾:取消选中以后,刚拖过的节点也还在上层
     const positions = new Map<string, Point>()
@@ -530,9 +598,11 @@ const rowExists: RowExists = (kind, id) => kind === 'artist' ? artistsById.value
 function runHistory(direction: 'undo' | 'redo') {
   if (gesture) return
   const run = direction === 'undo' ? store.undo : store.redo
+  // store 可能先等还没落库的改动,所以不在这里比前后位置,留个记号让上面的 watch 在节点真变的那一刻接手
+  glideNext = true
   run(rowExists).then(result => {
     if (result?.skipped) toast.info(t('canvas.undoSkipped', { count: result.skipped }))
-  }).catch(error => toast.error(t(canvasErrorKey(error))))
+  }).catch(error => toast.error(t(canvasErrorKey(error)))).finally(() => { glideNext = false })
 }
 
 // ===== 新建节点(工具条) =====
@@ -576,11 +646,11 @@ function locate(item: CanvasItem) {
   if (!node) return
   const rect = rectOf(node)
   const zoom = viewport.value.zoom < 0.5 ? 1 : viewport.value.zoom
-  viewport.value = {
+  travel({
     zoom,
     x: width.value / 2 - (rect.x + rect.w / 2) * zoom,
     y: height.value / 2 - (rect.y + rect.h / 2) * zoom,
-  }
+  }, TRAVEL_MS)
   selection.value = new Set([node.id])
   selectedEdge.value = null
 }
@@ -637,11 +707,12 @@ const { dropHandlers } = useFileDrop(files => {
   void importFiles(files, dropTarget)
 }, { disabled: () => props.canvas.id == null })
 
-/** 写入前的门:空库先选存储方式;文件夹没连上就提示连接,不暂存(拖放与选文件都不算用户激活,弹不出授权) */
+/** 写入前的门:空库先选存储方式;文件夹未连接或有异常就提示,不暂存(拖放与选文件都不算用户激活,弹不出授权) */
 function canImport() {
   if (!requireLibraryChoice()) return false
   if (!librarySession.canWriteInBackground()) {
-    toast.error(t('canvas.connectFirst'))
+    // 判断顺序同 ensureWritable:文件夹有异常时,重新连接解决不了
+    toast.error(t(librarySession.problem.value ? 'library.error.folder-conflict' : 'library.error.folder-not-connected'))
     return false
   }
   return true
@@ -693,10 +764,10 @@ async function importFiles(files: File[], target: { recipeId: string } | { at: P
     }
     const onRecipe = 'recipeId' in target
     if (ids.length) toast.success(t(onRecipe ? 'canvas.resultsAdded' : 'canvas.imagesPlaced', { count: ids.length }))
-    // 「已直接连上」只对配方说;放在空白处的旧图直接出现在落点,不另提示
+    // 「已直接连接」只对配方说;放在空白处的旧图直接出现在落点,不另提示
     if (onRecipe && existing.length === 1) toast.info(t('canvas.resultLinked'))
     else if (onRecipe && existing.length > 1) toast.info(t('canvas.resultsLinked', { count: existing.length }))
-    if (failed) toast.error(t('canvas.uploadFailed', { count: failed }))
+    if (failed) toast.error(t('aigc.uploadAllFailed', { count: failed }))
   } catch (error) {
     toast.error(t(canvasErrorKey(error)))
   }
@@ -779,17 +850,22 @@ onBeforeUnmount(() => {
   gesture?.cleanup()
   if (wheelFrame) cancelAnimationFrame(wheelFrame)
   clearTimeout(saveTimer)
+  clearTimeout(hoverTimer)
 })
 
 // 节点被删(本页或别的标签页)后,量到的尺寸与选择里留着的 id 一并清掉
 watch(nodesById, map => {
   for (const id of sizes.keys()) if (!map.has(id)) sizes.delete(id)
+  // 元素被摘掉时浏览器不发 pointerleave
+  if (hoverNode.value && !map.has(hoverNode.value)) hoverSoon(null, 0)
   if ([...selection.value].some(id => !map.has(id))) selection.value = new Set([...selection.value].filter(id => map.has(id)))
 })
 
 provide(CANVAS_BOARD, {
   artistsById, imagesById, selection, connectTarget, connecting, fileTarget, resizing,
-  connectable, connectedPorts, editRequest,
+  connectable, connectedPorts, editRequest, hoverNode, compact,
+  enterNode: id => hoverSoon(id, 100),
+  leaveNode: () => hoverSoon(null, 60),
   reportSize(id, size) {
     if (size) {
       const known = sizes.get(id)
@@ -804,7 +880,7 @@ const selectedImageIds = computed(() => [...selection.value]
   .map(id => nodesById.value.get(id))
   .flatMap(node => node?.kind === 'image' && imagesById.value.has(node.imageId) ? [node.imageId] : []))
 
-const cursor = computed(() => panning.value ? 'cursor-grabbing' : spaceHeld.value || tool.value === 'hand' ? 'cursor-grab' : '')
+const cursor = computed(() => connecting.value ? 'cursor-crosshair' : panning.value || drag.value ? 'cursor-grabbing' : spaceHeld.value || tool.value === 'hand' ? 'cursor-grab' : '')
 
 defineExpose({
   viewport, selectedImageIds,
@@ -838,13 +914,16 @@ defineExpose({
         :node="node"
         :selected="selection.has(node.id)"
         :member-count="memberCounts.get(node.id) ?? 0"
-        :nodes-by-id="nodesById"
+        :nodes-by-id="lookup"
+        :entering="enteringNodes.has(node.id)"
+        :leaving="leavingIds.has(node.id)"
       />
       <CanvasEdges
         :edges="edges"
         :draft="draftEdge"
         :zoom="viewport.zoom"
         :selected="selectedEdge"
+        :entering="enteringLinks"
         :busy="!!connecting || !!drag"
         @select="selectEdge"
         @remove="removeEdge"
@@ -854,7 +933,9 @@ defineExpose({
         :key="node.id"
         :node="node"
         :selected="selection.has(node.id)"
-        :nodes-by-id="nodesById"
+        :nodes-by-id="lookup"
+        :entering="enteringNodes.has(node.id)"
+        :leaving="leavingIds.has(node.id)"
       />
       <div
         v-if="marquee"

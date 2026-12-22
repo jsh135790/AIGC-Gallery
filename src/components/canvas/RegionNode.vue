@@ -28,6 +28,16 @@ async function edit() {
   field.value?.select()
 }
 
+/*
+ * 低缩放时标题条整个放大,个数不显示。用 transform 从左上角放大,最大宽度按同一倍数收,长标题不会伸出区域。
+ * 正在改标题时不放大。
+ */
+const COMPACT_SCALE = 2.1
+const compact = computed(() => board.compact.value && !title.editing.value)
+const handleStyle = computed(() => compact.value
+  ? { transform: `scale(${COMPACT_SCALE})`, maxWidth: `calc((100% - 12px) / ${COMPACT_SCALE})` }
+  : { maxWidth: 'calc(100% - 12px)' })
+
 function onKeydown(event: KeyboardEvent) {
   if (event.key === 'Enter') { event.preventDefault(); field.value?.blur() }
   else if (event.key === 'Escape') { event.stopPropagation(); title.cancel() }
@@ -37,7 +47,8 @@ function onKeydown(event: KeyboardEvent) {
 <template>
   <div class="relative rounded-xl bg-muted" :style="{ width: `${size.w}px`, height: `${size.h}px` }">
     <div
-      class="absolute top-1.5 left-1.5 flex max-w-[calc(100%-12px)] items-center gap-2 rounded-full py-1 pr-3 pl-1.5 transition-colors"
+      class="absolute top-1.5 left-1.5 flex origin-top-left items-center gap-2 rounded-full py-1 pr-3 pl-1.5 transition-[background-color,transform] duration-150"
+      :style="handleStyle"
       :class="!title.editing.value && 'cursor-grab hover:bg-accent active:cursor-grabbing'"
       :title="title.editing.value ? undefined : `${t('canvas.regionMove')} · ${t('canvas.dblclickToEdit')}`"
       data-region-handle
@@ -56,10 +67,10 @@ function onKeydown(event: KeyboardEvent) {
       <template v-else>
         <BoxSelect class="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
         <span class="truncate text-[13px] font-medium" :class="!title.shown.value && 'text-dim'">{{ title.shown.value || t('canvas.regionTitle') }}</span>
-        <span class="shrink-0 text-xs text-muted-foreground">{{ t('canvas.nodeCount', { count: memberCount }) }}</span>
+        <span v-if="!compact" class="shrink-0 text-xs text-muted-foreground">{{ t('canvas.nodeCount', { count: memberCount }) }}</span>
         <span v-if="title.unsaved.value" class="flex shrink-0 items-center gap-1 text-xs text-warning">
           <span class="h-1.5 w-1.5 rounded-full bg-warning" />
-          {{ t('canvas.unsaved') }}
+          {{ compact ? '' : t('canvas.unsaved') }}
         </span>
       </template>
     </div>

@@ -91,3 +91,35 @@ export function edgePath(from: Point, to: Point) {
 export function edgeMidpoint(from: Point, to: Point): Point {
   return { x: (from.x + to.x) / 2, y: (from.y + to.y) / 2 }
 }
+
+/**
+ * 镜头从 from 移到 to 的途中,t ∈ [0, 1]。视口中心线性走、缩放按对数走:
+ * 直接对 x / y / zoom 线性插值,放大时画面会先往旁边甩一下再回来。
+ */
+export function lerpViewport(from: Viewport, to: Viewport, width: number, height: number, t: number): Viewport {
+  if (t <= 0) return from
+  if (t >= 1) return to
+  const screen = { x: width / 2, y: height / 2 }
+  const a = toWorld(from, screen)
+  const b = toWorld(to, screen)
+  const zoom = from.zoom * Math.pow(to.zoom / from.zoom, t)
+  return {
+    zoom,
+    x: screen.x - (a.x + (b.x - a.x) * t) * zoom,
+    y: screen.y - (a.y + (b.y - a.y) * t) * zoom,
+  }
+}
+
+/** 点阵的屏幕间距。缩小到不足 min 就翻倍,否则 35% 时只剩 7px,糊成一片灰 */
+export function gridStep(zoom: number, base = 20, min = 14) {
+  let step = base * Math.max(zoom, 0.01)
+  while (step < min) step *= 2
+  return step
+}
+
+/** 低缩放时节点只留图和名字。进出用两个阈值,停在边界上时不会来回闪 */
+export const COMPACT_ENTER = 0.4
+export const COMPACT_EXIT = 0.45
+export function nextCompact(compact: boolean, zoom: number) {
+  return zoom < (compact ? COMPACT_EXIT : COMPACT_ENTER)
+}

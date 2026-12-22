@@ -445,7 +445,7 @@ function onOpenChange(v: boolean) {
           <Trash2 class="h-4 w-4" />
           {{ t('artist.deleteArtist') }}
         </Button>
-        <!-- 只放图标:面板宽 480,英文下「删除 / 加到画布 / 取消 / 保存」四个带字按钮会溢出 -->
+        <!-- 只放图标:面板宽 480,英文下「删除 / 添加到画布 / 取消 / 保存」四个带字按钮会溢出 -->
         <Button
           v-if="editArtist?.id"
           variant="outline"

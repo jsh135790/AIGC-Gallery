@@ -27,7 +27,7 @@ const connected = computed(() => board.connectedPorts.value.has(`${props.node.id
 </script>
 
 <template>
-  <div class="w-[200px]">
+  <div class="relative w-[200px]">
     <div class="relative h-[120px] overflow-hidden rounded-t-[5px] bg-muted">
       <img
         v-if="url"
@@ -42,14 +42,14 @@ const connected = computed(() => board.connectedPorts.value.has(`${props.node.id
       </div>
       <PrivacyVeil v-if="masked" @reveal="privacy.reveal(revealKey)" />
     </div>
-    <div class="flex flex-col gap-1.5 px-3 pt-2.5 pb-3">
+    <div class="flex flex-col gap-1.5 px-3 pt-2.5 pb-3 transition-opacity duration-150" :class="board.compact.value && 'opacity-0'" :inert="board.compact.value">
       <div class="flex items-center justify-between gap-2">
         <span class="truncate text-[13px] font-medium">{{ artist?.name ?? '…' }}</span>
         <span class="shrink-0 text-[11px] text-muted-foreground">{{ t('canvas.artist') }}</span>
       </div>
       <button
         type="button"
-        class="mr-4 flex min-w-0 items-center gap-1.5 rounded-lg bg-muted px-2 py-[5px] text-left font-mono text-[11px] text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+        class="flex min-w-0 items-center gap-1.5 rounded-lg bg-muted px-2 py-[5px] text-left font-mono text-[11px] text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
         :title="t('common.copy')"
         :aria-label="t('common.copy')"
         @click="artist && copy(artist.prompt, 'prompt')"
@@ -59,6 +59,12 @@ const connected = computed(() => board.connectedPorts.value.has(`${props.node.id
         <span class="truncate" :class="masked && 'privacy-mask-text'">{{ artist?.prompt || '—' }}</span>
       </button>
     </div>
+    <!-- 低缩放:缩略图留着,下面只剩放大的名字 -->
+    <Transition name="canvas-compact">
+      <div v-if="board.compact.value" class="pointer-events-none absolute inset-x-0 top-[120px] bottom-0 flex items-center px-3">
+        <span class="truncate text-3xl leading-tight font-medium tracking-[-0.02em]">{{ artist?.name ?? '…' }}</span>
+      </div>
+    </Transition>
     <CanvasPort
       side="right"
       :bottom="ARTIST_PORT_BOTTOM"
