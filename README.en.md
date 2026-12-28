@@ -15,12 +15,14 @@
     <a href="https://github.com/jsh135790/AIGC-Gallery/issues">Report an issue</a> ·
     <a href="LICENSE">GPL-3.0</a>
   </p>
-  <a href="https://github.com/jsh135790/AIGC-Gallery/releases/tag/v4.0.0">
-    <picture>
-      <source media="(prefers-color-scheme: dark)" srcset="docs/images/banner-en-dark.svg">
-      <img src="docs/images/banner-en-light.svg" alt="AIGC Gallery 4.0: Infinite canvas, Local folder storage" width="100%">
-    </picture>
-  </a>
+  <p>
+    <a href="https://github.com/jsh135790/AIGC-Gallery/releases/tag/v4.0.0">
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="docs/images/banner-en-dark.svg">
+        <img src="docs/images/banner-en-light.svg" alt="AIGC Gallery 4.0: Infinite canvas, Local folder storage" width="100%">
+      </picture>
+    </a>
+  </p>
 </div>
 
 AIGC Gallery is a local AI image manager that runs in the browser. It supports image metadata from Stable Diffusion WebUI, NovelAI, and ComfyUI. No account, backend, or API key is required. Images are processed on your device and are not uploaded.

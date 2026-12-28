@@ -15,12 +15,14 @@
     <a href="https://github.com/jsh135790/AIGC-Gallery/issues">反馈问题</a> ·
     <a href="LICENSE">GPL-3.0</a>
   </p>
-  <a href="https://github.com/jsh135790/AIGC-Gallery/releases/tag/v4.0.0">
-    <picture>
-      <source media="(prefers-color-scheme: dark)" srcset="docs/images/banner-zh-CN-dark.svg">
-      <img src="docs/images/banner-zh-CN-light.svg" alt="AIGC Gallery 4.0：无限画布、本地文件夹存储" width="100%">
-    </picture>
-  </a>
+  <p>
+    <a href="https://github.com/jsh135790/AIGC-Gallery/releases/tag/v4.0.0">
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="docs/images/banner-zh-CN-dark.svg">
+        <img src="docs/images/banner-zh-CN-light.svg" alt="AIGC Gallery 4.0：无限画布、本地文件夹存储" width="100%">
+      </picture>
+    </a>
+  </p>
 </div>
 
 AIGC Gallery 是一款在浏览器中运行的本地 AI 图片管理工具，支持 Stable Diffusion WebUI、NovelAI 和 ComfyUI 的图片元数据。无需账号、后端或 API Key，图片在本机处理，不会上传。
