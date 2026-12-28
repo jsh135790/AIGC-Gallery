@@ -2,37 +2,42 @@
 
 All notable changes to AIGC Gallery are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); the same text is used for the GitHub Release body of each version.
 
-## [4.0.0] - 2026-12-13
+## [4.0.0] - 2026-12-28
 
-Before updating, create a full backup if you may need to roll back: 3.x releases cannot open a v4.0 library after the storage upgrade.
+### Breaking changes
+
+- The library is converted to a new storage format the first time 4.0.0 opens it. The conversion cannot be undone: 3.x releases can still open a converted library but cannot display its images.
+- Full backups created in 4.0.0 cannot be restored in 3.x. Backups created in 3.x can still be restored in 4.0.0.
 
 ### Added
 
-- Local folder storage: store the library in a user-selected folder on any drive. Originals are saved as standard files named by their SHA-256 hash, each record is stored as an individual JSON file, and the browser retains only thumbnails and a working copy. Clearing site data or switching browsers no longer deletes the library; reopen the folder to restore access.
-- First-run storage location chooser when adding content to an empty library: create a library folder, open an existing library folder, or use browser storage.
-- Bidirectional migration between browser storage and local folder storage, plus switching between library folders under About → Storage. Migrations copy and verify every original before removing source copies, leaving existing data intact if cancelled or interrupted.
-- Folder connection status bar when the library folder is disconnected, updated elsewhere, or unreadable. Browsing remains available while disconnected; saving changes, importing, and viewing originals prompt to connect first.
-- Duplicate detection on import: images already present in the library are skipped and reported.
-- Canvas (preview): a new page for experimenting with artist combinations. Place artists and library images on a canvas, connect artists into a recipe node, adjust each artist's weight and order, and copy the blended artist string in SD `(artist:1.1)` or NovelAI `1.1::artist::` syntax.
-- Recipe results: upload generated images onto a recipe to save them to the library (uncategorized) and link them as its results. An image already in the library is linked instead of imported again, and any image on the canvas can be linked by dragging from the recipe's output.
-- Result comparison for 2–4 selected images, side by side or with a slider for exactly two.
-- Regions that move the nodes inside them, notes, multiple canvases with rename and delete, and "Add to canvas" from the library selection bar, the image details and the artist editor.
-- Deleting an artist or image that is on a canvas leaves a "deleted" placeholder, so recipes keep their history and never point at a different item later.
-- Canvas bottom toolbar: Hand (default) and Select tools for dragging on empty canvas (V / H), add recipe, note or region, undo and redo (Ctrl+Z / Ctrl+Shift+Z), and zoom. With artists selected, Recipe creates a recipe already connected to them; with nodes selected, Region frames them.
-- Canvas selection and connections: a check circle on artist and image nodes adds them to the selection without a modifier key, Ctrl+A selects everything, and connections can be removed from the × that appears on hover or by selecting them and pressing Delete. Ports are bars on the node border that connections meet exactly, with a + handle to drag from on hover, and nodes that a dragged connection can attach to are outlined.
-- Canvas relationships: hovering or selecting a node highlights the connections between its artists, recipes and results, and fades the others.
-- Canvas low-zoom view: below 40% zoom, nodes show only their picture and an enlarged name, and the background grid thins out.
-- Canvas motion: fit, zoom and locate move smoothly, added and removed nodes fade, and undo slides nodes back into place. The system reduced-motion setting turns this off.
-- Clicking an item marked "On canvas" in the canvas sidebar scrolls to it and selects it.
+- Local folder storage: keep the library in a folder on any drive. Clearing browser data no longer deletes it, and it can be opened from another browser.
+- A choice of storage location when adding content to an empty library, with migration between browser storage and a local folder, and switching between library folders, under About → Storage.
+- A status bar when the library folder is disconnected, changed elsewhere or unreadable. Browsing remains available while disconnected.
+- Canvas (preview): a new page for artist combination experiments. Connect artists into a recipe, adjust their weights and order, and copy the combined string in SD or NovelAI syntax.
+- Recipe results: upload generated images to a recipe, which also saves them to the library, and compare up to four side by side or two with a slider.
+- Notes, regions, multiple canvases, and undo / redo on the canvas, plus "Add to canvas" from the image library and the artist editor.
 
 ### Changed
 
-- Automatic storage format upgrade on first launch after updating, with safe resume across page reloads if interrupted.
-- Content-addressed deduplication across library images and artist sample images.
-- Full backups now write complete library snapshots using the same content-addressed layout as local folder libraries, verifiable with `sha256sum`, while maintaining restore compatibility with pre-4.0 backups.
-- Backup restore writes directly into the active storage location, including connected local folder libraries.
-- Chunked SHA-256 hashing for large files to avoid loading entire files into memory at once.
-- Local HTML files opened via `file://` do not persist folder handles across sessions; reselect the library folder each session.
+- Redesigned the interface with a monochrome look. By default, the accent color is now black or white, the theme follows the system and header blur is off. Settings you have already changed are kept, and amber is still available as a preset.
+- Moved batch actions in the image library from the toolbar to a bar at the bottom of the page.
+- Added language and theme to About → Settings. On phones, they replace the header buttons.
+- Store identical images only once across the image library and artist samples.
+- Restore backups into the current storage location, including local folders.
+- Reduced memory use when backing up and restoring large files.
+- Shortened and unified interface text in both languages.
+
+### Fixed
+
+- Importing the same image again creating duplicates. Images already in the library are now skipped and reported.
+- Header and toolbar controls being cut off on phones.
+- Folder and artist group menus staying hidden until hovered, which made them hard to find on touch screens.
+
+### Notes
+
+- Local folder storage requires desktop Chrome or Edge. Other browsers continue to use browser storage.
+- When the app is opened directly as a local HTML file, the library folder has to be selected again each session.
 
 ## [3.3.0] - 2026-11-04
 
